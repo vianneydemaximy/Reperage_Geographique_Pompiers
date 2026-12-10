@@ -1,6 +1,7 @@
 /** Accueil : démarrer un plan, rouvrir ceux enregistrés sur l'appareil. */
 import { useEffect, useRef, useState } from "react";
-import { importBuildingJson, newBuilding, openBuildingById } from "../app/actions";
+import { importBuildingJson, newPlanFromFile, openBuildingById } from "../app/actions";
+import { follow } from "../app/trackingActions";
 import { Icon } from "../components/Icon";
 import { deleteBuilding, listBuildings, type BuildingRow } from "../services/db";
 import { useUiStore } from "../store/uiStore";
@@ -77,15 +78,9 @@ export function HomeScreen() {
   const refresh = () => void listBuildings().then(setRows);
   useEffect(refresh, []);
 
-  const askNew = () =>
-    ui.set({
-      dialog: {
-        kind: "prompt",
-        title: "Nouveau plan",
-        label: "Nom du bâtiment (ex. Lycée Léonard de Vinci)",
-        onSubmit: (name) => void newBuilding(name),
-      },
-    });
+  const camera = useRef<HTMLInputElement>(null);
+  const planFile = useRef<HTMLInputElement>(null);
+  const onPlan = (f: File | undefined) => f && void newPlanFromFile(f);
 
   const askDelete = (r: BuildingRow) =>
     ui.set({
@@ -127,9 +122,28 @@ export function HomeScreen() {
             <strong>Numériser un plan</strong>
             <span>Une photo suffit. Vous corrigez ensuite si besoin.</span>
           </div>
-          <button className="btn primary" onClick={askNew}>
-            <Icon name="plus" /> Nouveau plan
+          <button className="btn primary" onClick={() => camera.current?.click()}>
+            <Icon name="camera" /> Prendre une photo
           </button>
+          <button className="btn" onClick={() => planFile.current?.click()}>
+            <Icon name="folder" /> Importer un fichier
+          </button>
+          <input
+            ref={camera}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => onPlan(e.target.files?.[0])}
+          />
+          <input
+            ref={planFile}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.heic"
+            hidden
+            data-testid="new-plan-file"
+            onChange={(e) => onPlan(e.target.files?.[0])}
+          />
         </div>
 
         <div className="home-links">
@@ -164,6 +178,13 @@ export function HomeScreen() {
                   , modifié le {new Date(r.updatedAt).toLocaleDateString("fr-FR")}
                 </div>
               </div>
+              <button
+                className="btn primary"
+                onClick={() => void openBuildingById(r.id).then(follow)}
+                aria-label={`Suivre ${r.name}`}
+              >
+                <Icon name="radio" /> Suivre
+              </button>
               <button className="btn" onClick={() => void openBuildingById(r.id)}>
                 Ouvrir
               </button>
@@ -191,6 +212,9 @@ export function HomeScreen() {
           <span>Alerte « homme à terre » après immobilité.</span>
         </div>
       </section>
+      <p className="muted small">
+        Pictogramme d'extincteur : <a href="https://www.flaticon.com">Flaticon.com</a>
+      </p>
     </div>
   );
 }

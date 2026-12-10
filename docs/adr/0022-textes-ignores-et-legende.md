@@ -14,7 +14,7 @@
 ## Décision
 
 1. L'application ne lance plus l'OCR. Le moteur le garde (CLI, évaluation).
-2. Les détections hors de la zone du dessin sont écartées (`keepInZone`), sauf « Vous êtes ici ».
+2. Les détections hors de la zone du dessin sont écartées (`keepInZone`).
 3. La légende est affichée à côté de la question « Quel est ce symbole ? » ; la réponse
    s'applique au groupe, dont on peut retirer un intrus.
 4. Le regroupement est mis en cache ; le halo est remplacé par un contour jaune.

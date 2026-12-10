@@ -7,7 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema.json": "./schema/plan.schema.v0.1.json"
+    "./schema.json": "./schema/plan.schema.v0.2.json"
   },
   "scripts": {
     "generate-schema": "tsx scripts/generate-json-schema.ts",

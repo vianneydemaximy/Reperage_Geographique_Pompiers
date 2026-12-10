@@ -18,7 +18,7 @@ import {
   renameLevel,
   selectLevel,
 } from "../app/actions";
-import { cancelPlacingStart, cancelRecalibration } from "../app/trackingActions";
+import { cancelPlacingStart, cancelRecalibration, follow } from "../app/trackingActions";
 import { AlarmBanner } from "../components/AlarmBanner";
 import { ConsultPanel } from "../components/ConsultPanel";
 import { CornerEditor } from "../components/CornerEditor";
@@ -55,7 +55,7 @@ export function BuildingScreen() {
   const redo = usePlanStore((s) => s.redo);
   const canUndo = usePlanStore((s) => s.past.length > 0);
   const canRedo = usePlanStore((s) => s.future.length > 0);
-  const setMode = (mode: "consult" | "track") =>
+  const setMode = (mode: "consult") =>
     ui.set({ mode, tool: "select", draft: [], selectedId: null });
 
   // Raccourcis clavier (démo sur ordinateur).
@@ -108,7 +108,7 @@ export function BuildingScreen() {
             {/* Les essais de suivi se font aussi sur un plan non validé. */}
             <button
               className="btn small"
-              onClick={() => setMode("track")}
+              onClick={follow}
               disabled={!level?.source}
               title="Position et état des binômes en temps réel"
             >
@@ -160,8 +160,8 @@ export function BuildingScreen() {
         </button>
         <div
           className="title"
+          title="Renommer le plan"
           onClick={() =>
-            ui.mode === "edit" &&
             prompt(
               "Nom du bâtiment",
               "Nom",
@@ -170,7 +170,7 @@ export function BuildingScreen() {
             )
           }
         >
-          {building.name}
+          {building.name} <Icon name="edit" size={16} />
           <span className="muted">
             {editing
               ? `Numérisation · niveau ${level?.label ?? ""}`
@@ -189,7 +189,7 @@ export function BuildingScreen() {
         {ui.mode === "consult" && (
           <button
             className="btn primary"
-            onClick={() => setMode("track")}
+            onClick={follow}
             disabled={!level?.source}
             title="Position et état des binômes en temps réel"
           >

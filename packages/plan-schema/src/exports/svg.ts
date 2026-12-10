@@ -61,10 +61,6 @@ export function elementToSvg(el: PlanElement, symbol: number): string {
       const h = el.height ?? symbol * 0.6;
       return `<text x="${r(x)}" y="${r(y)}" font-size="${r(h)}" fill="${c.label}" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${esc(el.text)}</text>`;
     }
-    case "youAreHere": {
-      const [x, y] = el.position;
-      return `<circle cx="${r(x)}" cy="${r(y)}" r="${r(symbol / 2)}" fill="${c.youAreHere}" stroke="#fff" stroke-width="${r(symbol / 10)}"/>`;
-    }
   }
 }
 
@@ -78,7 +74,6 @@ export const DRAW_ORDER: PlanElement["kind"][] = [
   "door",
   "emergencyExit",
   "equipment",
-  "youAreHere",
   "label",
 ];
 

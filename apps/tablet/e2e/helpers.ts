@@ -15,18 +15,17 @@ export async function capture(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Crée un plan vide, importe une image de plans/ et attend le premier plan affiché
+ * Crée un plan à partir d'une image de plans/ et attend le premier plan affiché
  * (étape 3, Vérification) : le cadrage est automatique.
  */
 export async function newPlanFromImage(page: Page, name: string, file: string): Promise<void> {
   await page.goto("/");
-  await page.getByRole("button", { name: /Nouveau plan/ }).click();
+  await page.getByTestId("new-plan-file").setInputFiles(plan(file));
+  await expect(page.getByText(/Premier plan affiché en/)).toBeVisible({ timeout: 60_000 });
+  // Le plan porte un nom d'office : on le renomme en touchant le titre.
+  await page.getByTitle("Renommer le plan").click();
   await page.getByRole("dialog").getByRole("textbox").fill(name);
   await page.getByRole("dialog").getByRole("button", { name: "Valider" }).click();
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: /Importer un fichier/ }).click();
-  await (await chooser).setFiles(plan(file));
-  await expect(page.getByText(/Premier plan affiché en/)).toBeVisible({ timeout: 60_000 });
 }
 
 /** Touche (clic) un point de l'écran exprimé en fraction de la zone du plan. */

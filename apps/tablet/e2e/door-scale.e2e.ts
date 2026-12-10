@@ -8,7 +8,7 @@ import { capture, newPlanFromImage, tapPlan } from "./helpers";
 test("l'échelle se fixe en deux touchers avec la méthode « porte »", async ({ page }) => {
   await newPlanFromImage(page, "Bureaux Saint-Loubès", "plan-evacuation-incendie-2.jpg");
   await page.getByRole("button", { name: /Continuer : repères/ }).click();
-  await expect(page.getByTestId("scale-status")).toContainText("provisoire");
+  await expect(page.getByTestId("scale-status")).toContainText("par défaut");
 
   await page.getByRole("button", { name: /Échelle par porte/ }).click();
   await tapPlan(page, 0.45, 0.5);

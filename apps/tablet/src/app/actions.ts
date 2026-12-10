@@ -41,6 +41,7 @@ import {
 } from "../domain/editing";
 import { centerOn, fitView } from "../domain/view";
 import { planFrameFor } from "../domain/beaconFrame";
+import { withDefaultScale, type Reframed } from "../domain/reframe";
 import { TRACKING_CONFIG } from "../config/tracking";
 import { groupUnidentified, type WizardStep } from "../domain/wizard";
 import * as store from "../services/db";
@@ -97,6 +98,16 @@ export async function newBuilding(name: string): Promise<void> {
   openBuilding(b);
 }
 
+/** « Plan du 10/12 à 19:45 » : un nom d'office, modifiable en touchant le titre. */
+const defaultPlanName = (now = new Date()) =>
+  `Plan du ${now.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} à ${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+
+/** Nouveau plan directement depuis une photo ou un fichier, sans rien saisir. */
+export async function newPlanFromFile(file: File): Promise<void> {
+  await newBuilding(defaultPlanName());
+  await importFile(file);
+}
+
 export function openBuilding(b: Building): void {
   plan().open(b);
   ui().set({
@@ -139,6 +150,11 @@ export async function importBuildingJson(file: File): Promise<void> {
 // ---------------------------------------------------------------------------
 // Niveaux
 // ---------------------------------------------------------------------------
+
+/** Étage choisi en un toucher (libellé et rang). */
+export function setFloor(levelId: string, label: string, order: number): void {
+  plan().commit(updateLevel(levelId, (l) => ({ ...l, label, order })));
+}
 
 export function addLevel(label: string): void {
   const order = guessLevelOrder(label) ?? plan().building?.levels.length ?? 0;
@@ -202,6 +218,7 @@ export async function importFile(file: File): Promise<void> {
       stage: "corners",
       source,
       corners: det.corners,
+      drawing: det.drawing,
       cornerConfidence: det.confidence,
     });
     ui().set({ timings: [...timings, ...det.timings] });
@@ -228,7 +245,15 @@ export async function editCorners(): Promise<void> {
     const corners = level.source.corners
       ? pipeline.toWorkCorners(level.source.corners as Quad, source.factor)
       : imageQuad(source.raster);
-    ui().setWork(level.id, { stage: "corners", source, corners, cornerConfidence: undefined });
+    // Le dessin n'est pas enregistré : on le repère à nouveau pour écarter la légende.
+    const drawing = work?.drawing ?? (await pipeline.detectCorners(source)).drawing;
+    ui().setWork(level.id, {
+      stage: "corners",
+      source,
+      corners,
+      drawing,
+      cornerConfidence: undefined,
+    });
     ui().set({ busy: null });
   } catch (e) {
     fail(e, "Coins");
@@ -384,6 +409,47 @@ export function skipGroup(w: number, h: number): void {
   showNextGroup(w, h);
 }
 
+/**
+ * Enregistre un niveau analysé : échelle par défaut, et entrée des secours replacée (même
+ * photo recadrée) ou retirée (autre photo).
+ */
+function placeProcessedLevel(b: Building, level: Level, move: Reframed["move"]): Building {
+  const { referenceEntrance: e, ...rest } = b;
+  let entrance = e;
+  if (e && e.levelId === level.id) {
+    if (!move) entrance = undefined;
+    else {
+      const position = move(e.position);
+      const h = e.heading;
+      const ahead =
+        h === undefined ? null : move([e.position[0] + Math.cos(h), e.position[1] + Math.sin(h)]);
+      entrance = {
+        ...e,
+        position,
+        ...(ahead ? { heading: Math.atan2(ahead[1] - position[1], ahead[0] - position[0]) } : {}),
+      };
+    }
+  }
+  const next: Building = {
+    ...rest,
+    ...(entrance ? { referenceEntrance: entrance } : {}),
+    levels: b.levels.map((l) => (l.id === level.id ? level : l)),
+  };
+  return replaceRescaledLevel(next, withDefaultScale(level));
+}
+
+/** Recharge l'image redressée d'un plan rouvert, pour regrouper à nouveau ses symboles. */
+export async function ensureRectified(levelId: string): Promise<void> {
+  const building = plan().building;
+  const source = building && findLevel(building, levelId)?.source;
+  if (!source?.rectifiedImageId || ui().work[levelId]?.rectified) return;
+  const blob = await store.getImage(source.rectifiedImageId);
+  if (!blob) return;
+  const rectified = await pipeline.loadRectified(blob);
+  const zone = source.preprocessing?.drawingZone as [number, number, number, number] | undefined;
+  ui().setWork(levelId, { rectified, zone });
+}
+
 /** Redresse + prétraite + analyse, affiche le plan, sans lire les textes. */
 export async function applyCorners(
   levelId: string,
@@ -394,10 +460,16 @@ export async function applyCorners(
   const level = findLevel(plan().building!, levelId);
   if (!work?.source || !level) return;
   try {
-    const res = await pipeline.processLevel(level, work.source, corners, work.preprocess, (busy) =>
-      ui().set({ busy }),
+    const res = await pipeline.processLevel(
+      level,
+      work.source,
+      corners,
+      work.preprocess,
+      (busy) => ui().set({ busy }),
+      work.drawing,
     );
-    plan().commit(updateLevel(levelId, () => res.level));
+    const lost = !res.move && level.elements.some((e) => e.status !== "auto");
+    plan().commit((b) => placeProcessedLevel(b, res.level, res.move));
     const total = Math.round(performance.now() - startedAt);
     ui().setWork(levelId, {
       stage: "ready",
@@ -414,7 +486,10 @@ export async function applyCorners(
       editStep: "review",
       selectedId: null,
     });
-    ui().notify(`Premier plan affiché en ${(total / 1000).toFixed(1)} s.`);
+    ui().notify(
+      `Premier plan affiché en ${(total / 1000).toFixed(1)} s.` +
+        (lost ? " Nouvelle photo : les corrections précédentes sont à refaire." : ""),
+    );
   } catch (e) {
     fail(e, "Traitement");
   }

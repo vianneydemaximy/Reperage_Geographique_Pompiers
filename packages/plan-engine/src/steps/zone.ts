@@ -10,10 +10,10 @@
  * trous (portes) puis on garde la composante qui porte le plus de traits.
  * Les encadrés de la légende sont des rectangles fins : ils pèsent peu.
  */
-import { withMats, type CV, type Mat } from "../cv/opencv";
+import { matFromRaster, withMats, type CV, type Mat } from "../cv/opencv";
 import { mapElementPoints, type PlanElement, type Point } from "@reperage/plan-schema";
 import type { Quad, RasterImage } from "../types";
-import { detectCorners, downscale, rectify } from "./geometry";
+import { detectCorners, downscale, orderQuad, rectify } from "./geometry";
 import { binarizeWalls, wallParams } from "./walls";
 
 export type DrawingZone = {
@@ -128,8 +128,7 @@ function zoneFromBinary(
 
 /**
  * Ne garde que les détections situées dans le dessin (légende, consignes, titre et logo
- * sont ignorés). Un élément est jugé sur son centre. « Vous êtes ici » est toujours gardé :
- * sa pastille est souvent imprimée à côté du dessin.
+ * sont ignorés). Un élément est jugé sur son centre.
  */
 export function keepInZone(
   elements: PlanElement[],
@@ -137,7 +136,6 @@ export function keepInZone(
   margin: number,
 ): PlanElement[] {
   return elements.filter((e) => {
-    if (e.kind === "youAreHere") return true;
     const pts: Point[] = [];
     mapElementPoints(e, (p) => {
       pts.push(p);
@@ -215,4 +213,107 @@ export function detectDrawingCorners(
   return drawing
     ? { corners: drawing, confidence: panel.confidence, refined: true }
     : { ...panel, refined: false };
+}
+
+/** Aire d'un polygone. */
+const polyArea = (q: Point[]): number =>
+  Math.abs(
+    q.reduce((a, [x, y], i) => {
+      const [bx, by] = q[(i + 1) % q.length]!;
+      return a + x * by - bx * y;
+    }, 0),
+  ) / 2;
+
+/** Le point est-il dans le quadrilatère convexe (à `tol` près) ? */
+const inQuad = (q: Quad, [x, y]: Point, tol: number): boolean =>
+  q.every(([ax, ay], i) => {
+    const [bx, by] = q[(i + 1) % 4]!;
+    return ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay) >= -tol;
+  });
+
+/** Le panneau fait au moins 1,3 fois et au plus 3,2 fois l'aire du dessin (mesuré sur plans-ece). */
+const PANEL_MIN = 1.3;
+const PANEL_MAX = 3.2;
+
+/**
+ * Plus petit quadrilatère (cadre, feuille) qui entoure le dessin avec de la place autour :
+ * le panneau avec sa légende. `null` si on n'en trouve pas.
+ */
+export function findEnclosingPanel(cv: CV, img: RasterImage, drawing: Quad): Quad | null {
+  const work = downscale(cv, img, 900);
+  const small = work.image;
+  const inner = drawing.map(([x, y]) => [x * work.factor, y * work.factor] as Point) as Quad;
+  const inkArea = polyArea(inner);
+  const found: Quad[] = [];
+  withMats((t) => {
+    const src = t(matFromRaster(cv, small));
+    const gray = t(new cv.Mat());
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
+    // Plusieurs seuils de contour : un cadre gris sur un mur clair est peu contrasté.
+    for (const [low, high, dilations] of [
+      [40, 120, 2],
+      [20, 60, 1],
+      [20, 60, 3],
+      [10, 30, 2],
+    ] as const) {
+      const edges = t(new cv.Mat());
+      cv.Canny(gray, edges, low, high);
+      const kernel = t(cv.Mat.ones(3, 3, cv.CV_8U));
+      cv.dilate(edges, edges, kernel, new cv.Point(-1, -1), dilations);
+      const contours = t(new cv.MatVector());
+      cv.findContours(edges, contours, t(new cv.Mat()), cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+      for (let n = 0; n < contours.size(); n++) {
+        const c = t(contours.get(n));
+        if (cv.contourArea(c) < inkArea * 1.1) continue;
+        const hull = t(new cv.Mat());
+        cv.convexHull(c, hull);
+        for (const eps of [0.01, 0.02, 0.04]) {
+          const approx = t(new cv.Mat());
+          cv.approxPolyDP(hull, approx, eps * cv.arcLength(hull, true), true);
+          if (approx.rows !== 4) continue;
+          const p = approx.data32S as Int32Array;
+          found.push(orderQuad([0, 1, 2, 3].map((j) => [p[j * 2]!, p[j * 2 + 1]!] as Point)));
+        }
+      }
+    }
+  });
+  const imageArea = small.width * small.height;
+  const panel = found
+    .filter((q) => {
+      const a = polyArea(q);
+      return (
+        a > inkArea * PANEL_MIN &&
+        a < inkArea * PANEL_MAX &&
+        a < imageArea * 0.95 &&
+        inner.every((p) => inQuad(q, p, small.width * 0.01))
+      );
+    })
+    .sort((a, b) => polyArea(a) - polyArea(b))[0];
+  return panel
+    ? (panel.map(([x, y]) => [x / work.factor, y / work.factor] as Point) as Quad)
+    : null;
+}
+
+/**
+ * Coins à redresser (le panneau, légende comprise) et coins du dessin (seule zone analysée).
+ * Sans panneau trouvé, les deux sont ceux du dessin.
+ */
+export function detectPlanCorners(
+  cv: CV,
+  img: RasterImage,
+): { corners: Quad; drawing: Quad; confidence: number } {
+  const { corners: drawing, confidence } = detectDrawingCorners(cv, img);
+  const panel = confidence > 0 ? findEnclosingPanel(cv, img, drawing) : null;
+  return { corners: panel ?? drawing, drawing, confidence };
+}
+
+/** Découpe un rectangle [x, y, l, h] (entiers, dans l'image). */
+export function cropRaster(img: RasterImage, [x, y, w, h]: DrawingZone["rect"]): RasterImage {
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let row = 0; row < h; row++) {
+    const from = ((y + row) * img.width + x) * 4;
+    data.set(img.data.subarray(from, from + w * 4), row * w * 4);
+  }
+  return { data, width: w, height: h };
 }

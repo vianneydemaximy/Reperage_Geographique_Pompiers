@@ -1,21 +1,23 @@
-# Format de données `plan-schema` v0.1.0
+# Format de données `plan-schema` v0.2.0
 
 Source de vérité : `packages/plan-schema/src/schema.ts` (Zod). JSON Schema généré :
-`packages/plan-schema/schema/plan.schema.v0.1.json` (`pnpm --filter @reperage/plan-schema generate-schema`).
+`packages/plan-schema/schema/plan.schema.v0.2.json` (`pnpm --filter @reperage/plan-schema generate-schema`).
 Choix argumentés : `docs/adr/0002-format-plan-schema.md`.
+
+La version 0.2.0 retire l'élément « Vous êtes ici » ; les plans 0.1.0 sont migrés à la lecture.
 
 ## Repère et unités
 
 - Toutes les géométries sont en **mètres**, dans le repère local du niveau.
 - Origine : coin haut-gauche de l'**image redressée** du niveau ; x vers la droite, **y vers le bas**.
 - `pixel redressé × scale.metersPerPixel = mètres`.
-- Pas de géoréférencement en v0.1 (l'export GeoJSON est en repère local, y inversé).
+- Pas de géoréférencement en v0.2 (l'export GeoJSON est en repère local, y inversé).
 
 ## Structure
 
 ```text
 Building
-├── schemaVersion   "0.1.0"
+├── schemaVersion   "0.2.0"
 ├── id, name, address?
 ├── referenceEntrance? { levelId, elementId?, position, heading? }   entrée des secours
 ├── levels: Level[]
@@ -63,13 +65,12 @@ Champs communs : `id`, `kind`, `confidence` (0–1), `status` (`auto` détecté 
 | `elevator`        | `polygon`                                | `connectsLevelIds`                              |
 | `equipment`       | `position`                               | `equipmentType`, `isoCode?` (voir `legende.md`) |
 | `label`           | `position` (centre du texte)             | `text`, `height?` (m), `roomId?`                |
-| `youAreHere`      | `position`                               |                                                 |
 
 ## Exemple minimal
 
 ```json
 {
-  "schemaVersion": "0.1.0",
+  "schemaVersion": "0.2.0",
   "id": "b1",
   "name": "Bureaux Saint-Loubès",
   "levels": [

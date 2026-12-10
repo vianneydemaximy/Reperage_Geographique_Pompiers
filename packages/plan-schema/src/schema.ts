@@ -4,15 +4,15 @@
  * Les schémas Zod servent à la fois :
  *  - aux types TypeScript (via `z.infer`),
  *  - à la validation à l'exécution (import de fichiers, IndexedDB),
- *  - à la génération du JSON Schema versionné (`schema/plan.schema.v0.1.json`).
+ *  - à la génération du JSON Schema versionné (`schema/plan.schema.v0.2.json`).
  *
  * Repère local (voir docs/schema.md) : unités en MÈTRES, origine au coin
  * haut-gauche de l'image redressée du niveau, x vers la droite, y vers le BAS
- * (convention écran). Pas de géoréférencement en v0.1.
+ * (convention écran). Pas de géoréférencement en v0.2.
  */
 import { z } from "zod";
 
-export const SCHEMA_VERSION = "0.1.0" as const;
+export const SCHEMA_VERSION = "0.2.0" as const;
 
 // ---------------------------------------------------------------------------
 // Primitives
@@ -154,12 +154,6 @@ export const LabelSchema = z.object({
   roomId: IdSchema.optional().describe("Pièce à laquelle le texte est rattaché"),
 });
 
-export const YouAreHereSchema = z.object({
-  ...baseElement,
-  kind: z.literal("youAreHere"),
-  position: PointSchema,
-});
-
 export const PlanElementSchema = z.discriminatedUnion("kind", [
   WallSchema,
   RoomSchema,
@@ -170,7 +164,6 @@ export const PlanElementSchema = z.discriminatedUnion("kind", [
   ElevatorSchema,
   EquipmentSchema,
   LabelSchema,
-  YouAreHereSchema,
 ]);
 
 export const ELEMENT_KINDS = [
@@ -183,7 +176,6 @@ export const ELEMENT_KINDS = [
   "elevator",
   "equipment",
   "label",
-  "youAreHere",
 ] as const;
 
 // ---------------------------------------------------------------------------

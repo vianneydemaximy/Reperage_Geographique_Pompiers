@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 Point = tuple[float, float]
 
 # Classes évaluées par appariement de points.
-POINT_KINDS = ("emergencyExit", "door", "equipment", "youAreHere", "stair", "elevator")
+POINT_KINDS = ("emergencyExit", "door", "equipment", "stair", "elevator")
 # Classes représentées par un polygone : on utilise son centroïde.
 POLYGON_POINT_KINDS = ("stair", "elevator")
 

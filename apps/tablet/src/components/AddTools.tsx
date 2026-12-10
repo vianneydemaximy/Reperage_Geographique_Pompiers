@@ -18,7 +18,6 @@ const TOOLS: { id: ToolId; icon: IconName }[] = [
   { id: "stair", icon: "stairs" },
   { id: "route", icon: "route" },
   { id: "label", icon: "text" },
-  { id: "youAreHere", icon: "pin" },
 ];
 
 export function AddTools() {

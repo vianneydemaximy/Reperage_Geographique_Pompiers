@@ -11,6 +11,7 @@ import {
   type PlanElement,
   type Point,
 } from "@reperage/plan-schema";
+import { PICTOGRAMS } from "./pictograms";
 
 const pts = (p: Point[]) => p.map(([x, y]) => `${x},${y}`).join(" ");
 
@@ -185,6 +186,28 @@ function ElementViewImpl({
           </g>
         );
       }
+      const picto = PICTOGRAMS[el.equipmentType];
+      if (picto) {
+        return (
+          <g className={cls} transform={`translate(${x} ${y}) rotate(${-viewRotationDeg})`}>
+            <image href={picto} x={-s / 2} y={-s / 2} width={s} height={s} />
+            {/* Contour pointillé = détection non vérifiée, comme les autres symboles. */}
+            {dash && (
+              <rect
+                x={-s / 2}
+                y={-s / 2}
+                width={s}
+                height={s}
+                rx={s * 0.22}
+                fill="none"
+                stroke="#fff"
+                strokeWidth={s * 0.06}
+                strokeDasharray={dash}
+              />
+            )}
+          </g>
+        );
+      }
       return (
         <g className={cls} transform={`translate(${x} ${y}) rotate(${-viewRotationDeg})`}>
           <rect
@@ -230,35 +253,6 @@ function ElementViewImpl({
         >
           {el.text}
         </text>
-      );
-    }
-    case "youAreHere": {
-      const [x, y] = el.position;
-      return (
-        <g className={cls}>
-          <circle
-            cx={x}
-            cy={y}
-            r={sym * 0.55}
-            fill={c.youAreHere}
-            stroke="#fff"
-            strokeWidth={sym * 0.12}
-          />
-          <text
-            x={x}
-            y={y - sym}
-            fontSize={sym * 0.5}
-            textAnchor="middle"
-            fill={c.youAreHere}
-            fontWeight={800}
-            transform={upright(x, y)}
-            paintOrder="stroke"
-            stroke="#fff"
-            strokeWidth={sym * 0.1}
-          >
-            Vous êtes ici
-          </text>
-        </g>
       );
     }
   }

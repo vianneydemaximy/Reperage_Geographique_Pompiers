@@ -45,10 +45,33 @@ export function migrateBuilding(input: unknown): ValidationResult<unknown> {
   }
   const version = (input as { schemaVersion?: unknown }).schemaVersion;
   if (version === SCHEMA_VERSION) return { ok: true, value: input };
+  if (version === "0.1.0") return { ok: true, value: from01(input as Record<string, unknown>) };
   return {
     ok: false,
     errors: [
       `schemaVersion « ${String(version)} » non prise en charge (attendu ${SCHEMA_VERSION})`,
     ],
+  };
+}
+
+/** 0.1.0 → 0.2.0 : le repère « Vous êtes ici » n'existe plus, ses éléments sont retirés. */
+function from01(doc: Record<string, unknown>): unknown {
+  const levels = Array.isArray(doc.levels) ? (doc.levels as unknown[]) : doc.levels;
+  return {
+    ...doc,
+    schemaVersion: SCHEMA_VERSION,
+    levels: Array.isArray(levels)
+      ? levels.map((level) => {
+          const l = level as { elements?: unknown };
+          return Array.isArray(l?.elements)
+            ? {
+                ...l,
+                elements: l.elements.filter(
+                  (e) => (e as { kind?: unknown })?.kind !== "youAreHere",
+                ),
+              }
+            : level;
+        })
+      : levels,
   };
 }

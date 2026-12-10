@@ -53,7 +53,6 @@ export const LEGEND_KINDS: ElementKind[] = [
   "stair",
   "equipment",
   "label",
-  "youAreHere",
 ];
 
 export type LegendRow = {

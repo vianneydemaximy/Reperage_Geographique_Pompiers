@@ -30,7 +30,6 @@ export type ToolId =
   | "stair"
   | "route"
   | "label"
-  | "youAreHere"
   | "calibrate"
   | "doorScale"
   | "entrance"
@@ -48,7 +47,6 @@ export const TOOL_POINTS: Record<ToolId, number | null> = {
   stair: null,
   route: null,
   label: 1,
-  youAreHere: 1,
   calibrate: 2,
   doorScale: 2,
   entrance: 1,
@@ -74,7 +72,6 @@ export const TOOL_LABELS_FR: Record<ToolId, string> = {
   stair: "Escalier",
   route: "Cheminement",
   label: "Texte",
-  youAreHere: "Vous êtes ici",
   calibrate: "Étalonner l'échelle",
   doorScale: "Échelle par porte",
   entrance: "Entrée de référence",
@@ -92,7 +89,6 @@ export const TOOL_HINTS_FR: Record<ToolId, string> = {
   stair: "Touchez les coins de l'escalier, puis « Terminer ».",
   route: "Touchez les points du cheminement, puis « Terminer ».",
   label: "Touchez l'emplacement du texte.",
-  youAreHere: "Touchez l'emplacement « Vous êtes ici ».",
   calibrate: "Touchez deux points dont vous connaissez la distance réelle.",
   doorScale: "Touchez le bord gauche puis le bord droit d'une porte (porte standard : 90 cm).",
   entrance: "Touchez la porte ou l'issue par laquelle arrivent les secours.",
@@ -150,8 +146,6 @@ export function buildElement(
             position: p0,
           })
         : null;
-    case "youAreHere":
-      return p0 ? createManualElement({ kind: "youAreHere", position: p0 }) : null;
     case "label":
       return p0 && text ? createManualElement({ kind: "label", position: p0, text }) : null;
     case "room":
@@ -182,7 +176,6 @@ export function hitTest(
   visible: (el: PlanElement) => boolean = () => true,
 ): PlanElement | null {
   const priority: Record<ElementKind, number> = {
-    youAreHere: 0,
     equipment: 0,
     emergencyExit: 0,
     label: 1,
@@ -417,8 +410,10 @@ export const DETECTED_KINDS: ElementKind[] = [
   "emergencyExit",
   "evacuationRoute",
   "equipment",
-  "youAreHere",
 ];
+
+/** En deçà, deux éléments de même type désignent le même objet du plan. */
+const SAME_PLACE_METERS = 0.6;
 
 /** Remplace les détections auto d'un niveau en conservant le travail manuel/confirmé. */
 export function mergeDetections(
@@ -427,7 +422,17 @@ export function mergeDetections(
   kinds?: ElementKind[],
 ): Level {
   const replaced = (e: PlanElement) => e.status === "auto" && (!kinds || kinds.includes(e.kind));
-  return { ...level, elements: [...level.elements.filter((e) => !replaced(e)), ...detected] };
+  const kept = level.elements.filter((e) => !replaced(e));
+  // Une nouvelle détection posée sur un élément déjà vérifié le doublerait (« ? » par-dessus).
+  const known = (d: PlanElement) =>
+    "position" in d &&
+    kept.some(
+      (k) =>
+        k.kind === d.kind &&
+        "position" in k &&
+        distance(k.position, d.position) < SAME_PLACE_METERS,
+    );
+  return { ...level, elements: [...kept, ...detected.filter((d) => !known(d))] };
 }
 
 /**

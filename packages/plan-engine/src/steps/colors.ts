@@ -2,7 +2,8 @@
  * Détection par couleur (NF X 08-070 / ISO 7010) sans apprentissage :
  *  - VERT  → issues de secours (pictogrammes compacts) et cheminements (zones allongées/étendues) ;
  *  - ROUGE → matériel incendie (pictogrammes compacts, type à préciser) ;
- *  - BLEU  → candidat « Vous êtes ici » (au plus un, confiance faible).
+ *  - BLEU  → pastille « Vous êtes ici » : elle n'est pas un élément du plan, sa position sert
+ *            seulement à retirer des murs le trait qui la relie au dessin.
  *
  * Seuils HSV OpenCV (H ∈ [0,180]). Ils supposent une balance des blancs correcte.
  */
@@ -37,7 +38,7 @@ export function classifyBlob(
   color: "green" | "red" | "blue",
   b: Blob,
   imgSide: number,
-): { kind: "exit" | "route" | "equipment" | "youAreHere" | "ignore"; confidence: number } {
+): { kind: "exit" | "route" | "equipment" | "marker" | "ignore"; confidence: number } {
   const longSide = Math.max(b.w, b.h);
   const shortSide = Math.max(1, Math.min(b.w, b.h));
   const aspect = longSide / shortSide;
@@ -60,15 +61,62 @@ export function classifyBlob(
     if (isCompact) return { kind: "equipment", confidence: 0.3 + 0.4 * fill - 0.05 * (aspect - 1) };
     return { kind: "ignore", confidence: 0 };
   }
-  if (isCompact) return { kind: "youAreHere", confidence: 0.25 };
+  if (isCompact) return { kind: "marker", confidence: 0.25 };
   return { kind: "ignore", confidence: 0 };
 }
 
-export function detectColorElements(cv: CV, img: RasterImage): PlanElement[] {
+/** À partir de ce nombre de formes à la suite sur une même ligne, c'est du texte. */
+const TEXT_ROW = 5;
+
+type Shape = Pick<Blob, "x" | "y" | "w" | "h">;
+
+/**
+ * Écarte les lettres d'un texte en couleur (« PLAN D'ÉVACUATION » en vert), prises sinon pour
+ * des issues ou du matériel : des formes posées sur la même ligne de base, presque jointives.
+ * Les lettres isolées du même titre (apostrophe, mot court) sont écartées avec leur ligne. Les
+ * pictogrammes d'un plan ne se suivent jamais à cinq. Pur.
+ */
+export function withoutTextRows<T extends Shape>(all: T[]): T[] {
+  const rows: T[][] = [];
+  for (const b of [...all].sort((a, z) => a.x - z.x)) {
+    const row = rows.find((r) => {
+      const last = r[r.length - 1]!;
+      const h = Math.max(last.h, b.h);
+      return (
+        Math.min(last.h, b.h) > h * 0.55 &&
+        Math.abs(last.y + last.h - (b.y + b.h)) < h * 0.3 &&
+        b.x - (last.x + last.w) < h * 0.9
+      );
+    });
+    if (row) row.push(b);
+    else rows.push([b]);
+  }
+  const lines = rows
+    .filter((r) => r.length >= TEXT_ROW)
+    .map((r) => ({
+      left: Math.min(...r.map((b) => b.x)),
+      right: Math.max(...r.map((b) => b.x + b.w)),
+      top: Math.min(...r.map((b) => b.y)),
+      bottom: Math.max(...r.map((b) => b.y + b.h)),
+    }));
+  return all.filter((b) => {
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    return !lines.some((l) => {
+      const reach = (l.bottom - l.top) * 3;
+      return cy > l.top && cy < l.bottom && cx > l.left - reach && cx < l.right + reach;
+    });
+  });
+}
+
+export function detectColorElements(
+  cv: CV,
+  img: RasterImage,
+): { elements: PlanElement[]; marker?: Point } {
   const side = Math.max(img.width, img.height);
   const minArea = Math.max(25, img.width * img.height * 0.000015);
   const elements: PlanElement[] = [];
-  let bestBlue: { b: Blob; conf: number } | null = null;
+  let bestBlue: Blob | null = null;
 
   withMats((t) => {
     const rgba = t(matFromRaster(cv, img));
@@ -81,7 +129,7 @@ export function detectColorElements(cv: CV, img: RasterImage): PlanElement[] {
       const mask = t(colorMask(cv, hsv, COLOR_RANGES[color]));
       const kernel = t(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5)));
       cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, kernel);
-      for (const b of blobs(cv, mask, minArea)) {
+      for (const b of withoutTextRows(blobs(cv, mask, minArea))) {
         const { kind, confidence } = classifyBlob(color, b, side);
         const center: Point = [b.x + b.w / 2, b.y + b.h / 2];
         if (kind === "exit")
@@ -105,22 +153,16 @@ export function detectColorElements(cv: CV, img: RasterImage): PlanElement[] {
               confidence,
             ),
           );
-        else if (kind === "youAreHere" && (!bestBlue || b.area > bestBlue.b.area))
-          bestBlue = { b, conf: confidence };
+        else if (kind === "marker" && (!bestBlue || b.area > bestBlue.area)) bestBlue = b;
       }
     }
   });
 
-  const blue = bestBlue as { b: Blob; conf: number } | null;
-  if (blue) {
-    elements.push(
-      createAutoElement(
-        { kind: "youAreHere", position: [blue.b.x + blue.b.w / 2, blue.b.y + blue.b.h / 2] },
-        blue.conf,
-      ),
-    );
-  }
-  return elements;
+  const blue = bestBlue as Blob | null;
+  return {
+    elements,
+    ...(blue ? { marker: [blue.x + blue.w / 2, blue.y + blue.h / 2] as Point } : {}),
+  };
 }
 
 function colorMask(cv: CV, hsv: Mat, ranges: HsvRange[]): Mat {

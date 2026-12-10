@@ -21,7 +21,6 @@ import type {
   SourceImageSchema,
   StairSchema,
   WallSchema,
-  YouAreHereSchema,
   ELEMENT_KINDS,
 } from "./schema";
 
@@ -38,7 +37,6 @@ export type Elevator = z.output<typeof ElevatorSchema>;
 export type EquipmentType = z.output<typeof EquipmentTypeSchema>;
 export type Equipment = z.output<typeof EquipmentSchema>;
 export type Label = z.output<typeof LabelSchema>;
-export type YouAreHere = z.output<typeof YouAreHereSchema>;
 export type PlanElement = z.output<typeof PlanElementSchema>;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 export type ElementOfKind<K extends ElementKind> = Extract<PlanElement, { kind: K }>;

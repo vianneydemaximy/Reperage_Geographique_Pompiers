@@ -63,7 +63,6 @@ ALL_KINDS = (
     "elevator",
     "equipment",
     "label",
-    "youAreHere",
 )
 
 KIND_FR = {
@@ -76,7 +75,6 @@ KIND_FR = {
     "elevator": "Ascenseurs",
     "equipment": "Matériel",
     "label": "Textes",
-    "youAreHere": "Vous êtes ici",
 }
 
 

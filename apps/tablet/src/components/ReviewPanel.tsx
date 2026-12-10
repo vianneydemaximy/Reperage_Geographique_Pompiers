@@ -19,6 +19,8 @@ import {
 import {
   confirmSelected,
   deleteSelected,
+  ensureRectified,
+  setFloor,
   answerGroup,
   skipGroup,
   startIdentify,
@@ -27,6 +29,7 @@ import {
   excludeFromGroup,
   updateSelected,
 } from "../app/actions";
+import { follow } from "../app/trackingActions";
 import {
   groupUnidentified,
   isUnidentified,
@@ -38,6 +41,7 @@ import {
 import { usePlanStore } from "../store/planStore";
 import { useUiStore, type LevelWork } from "../store/uiStore";
 import { AddTools } from "./AddTools";
+import { PICTOGRAMS } from "./pictograms";
 import { Icon } from "./Icon";
 import { StepPanel } from "./Stepper";
 
@@ -54,6 +58,16 @@ const FIRE_CHOICES: EquipmentType[] = [
 ];
 const SAFETY_CHOICES: EquipmentType[] = ["firstAid", "defibrillator", "assemblyPoint"];
 
+/** [libellé du niveau, rang, texte du bouton] */
+const FLOORS: [string, number, string][] = [
+  ["Sous-sol", -1, "SS"],
+  ["RDC", 0, "RDC"],
+  ["R+1", 1, "1"],
+  ["R+2", 2, "2"],
+  ["R+3", 3, "3"],
+  ["R+4", 4, "4"],
+];
+
 export function ReviewPanel({ level, stageSize }: { level: Level; stageSize: Size }) {
   const ui = useUiStore();
   const { past, future, undo, redo } = usePlanStore();
@@ -63,6 +77,7 @@ export function ReviewPanel({ level, stageSize }: { level: Level; stageSize: Siz
   const selected = level.elements.find((e) => e.id === ui.selectedId);
   const work = ui.work[level.id];
   const { width, height } = stageSize;
+  useEffect(() => void ensureRectified(level.id), [level.id]);
   const groups = groupUnidentified(level, work?.rectified);
   const identifying = ui.identifySkipped !== null && ui.groupIds.length > 0;
   // Groupes encore à traiter (le groupe affiché compris), pour « Question n sur N ».
@@ -85,7 +100,10 @@ export function ReviewPanel({ level, stageSize }: { level: Level; stageSize: Siz
               <Icon name="redo" size={20} /> Rétablir
             </button>
           </div>
-          <button className="btn primary block" onClick={() => void goToStep("landmarks")}>
+          <button className="btn primary block" onClick={follow}>
+            <Icon name="radio" /> Suivre maintenant
+          </button>
+          <button className="btn block" onClick={() => void goToStep("landmarks")}>
             Continuer : repères <Icon name="next" />
           </button>
         </>
@@ -125,6 +143,23 @@ export function ReviewPanel({ level, stageSize }: { level: Level; stageSize: Siz
           <span>Parcourez le plan : touchez un élément faux pour le corriger ou le supprimer.</span>
         </div>
       )}
+
+      <section aria-label="Étage du plan">
+        <h3>Étage</h3>
+        <div className="floors">
+          {FLOORS.map(([label, order, name]) => (
+            <button
+              key={label}
+              className={`btn small ${level.order === order ? "active" : ""}`}
+              aria-label={`Étage : ${label}`}
+              aria-pressed={level.order === order}
+              onClick={() => setFloor(level.id, label, order)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section aria-label="Légende du plan">
         <h3>Sur le plan</h3>
@@ -260,8 +295,6 @@ export function Swatch({ kind, unknown }: { kind: ElementKind; unknown?: boolean
         <text x="14" y="15" fontSize="13" fontWeight="700" textAnchor="middle" fill="currentColor">
           Aa
         </text>
-      ) : kind === "youAreHere" ? (
-        <circle cx="14" cy="10" r="6.5" fill={c} stroke="#fff" strokeWidth="2" />
       ) : (
         <rect x="4" y="4" width="20" height="12" rx="2" fill="none" stroke={c} strokeWidth="2" />
       )}
@@ -339,7 +372,7 @@ function IdentifyCard({
       <div className="answers">
         {choices.map((t) => (
           <button key={t} className="btn answer" onClick={() => answer(t)}>
-            <span className={`tick ${green ? "green" : "red"}`} />
+            <img className="answer-icon" src={PICTOGRAMS[t]} alt="" />
             {EQUIPMENT_LABELS_FR[t]}
           </button>
         ))}
@@ -558,7 +591,6 @@ const SINGULAR: Record<ElementKind, string> = {
   elevator: "Ascenseur",
   equipment: "Équipement",
   label: "Texte",
-  youAreHere: "« Vous êtes ici »",
 };
 
 function singular(el: PlanElement): string {

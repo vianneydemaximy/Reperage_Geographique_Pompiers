@@ -23,6 +23,8 @@ export type LevelWork = {
   stage: "photo" | "corners" | "ready";
   source?: ImportedSource;
   corners?: Quad;
+  /** Coins du dessin dans la photo : seule cette partie est analysée. */
+  drawing?: Quad | undefined;
   cornerConfidence?: number;
   rectified?: RasterImage;
   preprocessed?: RasterImage;
@@ -119,7 +121,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   fitRequest: 0,
   layers: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, true])) as Record<ElementKind, boolean>,
   showBackground: true,
-  backgroundOpacity: 0.35,
+  // Assez opaque pour lire la légende du plan, laissée à l'écran.
+  backgroundOpacity: 0.5,
   showVector: true,
   confidenceFilter: null,
   highlightId: null,

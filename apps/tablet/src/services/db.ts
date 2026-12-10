@@ -124,7 +124,12 @@ export async function addVersion(b: Building): Promise<void> {
 }
 
 export async function listVersions(buildingId: string): Promise<VersionRow[]> {
-  return (await db.versions.where("buildingId").equals(buildingId).toArray()).sort(
-    (a, b) => b.version - a.version,
-  );
+  const rows = await db.versions.where("buildingId").equals(buildingId).toArray();
+  // Les versions enregistrées avec un ancien format sont migrées à la lecture.
+  return rows
+    .map((row) => {
+      const res = validateBuilding(row.data);
+      return res.ok ? { ...row, data: res.value } : row;
+    })
+    .sort((a, b) => b.version - a.version);
 }

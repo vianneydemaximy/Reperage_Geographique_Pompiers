@@ -310,7 +310,7 @@ Réglages d'axage (sens, miroir, longueur de pas) : `apps/tablet/src/config/trac
 Sur cette branche, les § 6.2 (préparer un plan) et 6.6 (bouton de recalage) décrivent
 l'ancienne interface : suivre les étapes ci-dessous.
 
-1. Importer une photo (par exemple `plans-ece/ece-eiffel3-n1-photo11.jpg`) et suivre les 5 étapes (le cadrage est
+1. Importer une photo (par exemple `plans-ece/E3-sous-sol/ece-eiffel3-n1-photo11.jpg`) et suivre les 5 étapes (le cadrage est
    automatique, « Recadrer le plan » permet de le corriger) :
    cadrage, vérification, échelle, entrée et direction.
 2. Bouton **Suivi** (posé sur le plan, ou en haut après validation).

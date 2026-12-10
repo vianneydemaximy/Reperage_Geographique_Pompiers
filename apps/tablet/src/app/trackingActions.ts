@@ -648,3 +648,9 @@ export function exportSession(): void {
     `suivi-${slugify(b?.name ?? "intervention")}-${stamp}.json`,
   );
 }
+
+/** Passe au suivi ; sans entrée des secours, le prochain toucher du plan la place. */
+export function follow(): void {
+  useUiStore.getState().set({ mode: "track", tool: "select", draft: [], selectedId: null });
+  if (!usePlanStore.getState().building?.referenceEntrance) tk().set({ placingStart: true });
+}

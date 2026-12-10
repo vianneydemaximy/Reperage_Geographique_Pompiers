@@ -23,7 +23,6 @@ export function mapElementPoints(el: PlanElement, fn: (p: Point) => Point): Plan
     case "emergencyExit":
     case "equipment":
     case "label":
-    case "youAreHere":
       return { ...el, position: fn(el.position) };
   }
 }

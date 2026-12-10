@@ -98,7 +98,7 @@ describe("zone du dessin", () => {
 describe("jeu de test ECE : la légende n'est plus analysée", () => {
   const dir = fileURLToPath(new URL("../../../plans-ece/", import.meta.url));
   for (const n of ["02", "03", "09", "11", "16", "21"]) {
-    const file = `${dir}ece-eiffel3-n1-photo${n}.jpg`;
+    const file = `${dir}E3-sous-sol/ece-eiffel3-n1-photo${n}.jpg`;
     it.skipIf(!existsSync(file))(`photo ${n} : au plus 13 équipements`, async () => {
       const res = runFullPipeline(cv, await decodeWithSharp(file));
       const equipment = res.elements.filter((e) => e.kind === "equipment").length;

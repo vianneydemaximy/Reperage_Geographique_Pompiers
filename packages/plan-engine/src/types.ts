@@ -22,6 +22,8 @@ export type StepTiming = { step: string; ms: number };
 
 export type CornerDetection = {
   corners: Quad;
+  /** Coins du dessin seul, à l'intérieur de `corners` (le reste est la légende). */
+  drawing?: Quad;
   /** 0 = repli sur les bords de l'image, 1 = quadrilatère net. */
   confidence: number;
   timings: StepTiming[];
@@ -78,6 +80,8 @@ export type AnalyzeOptions = {
   minWallLength?: number;
   /** Seuil de confiance en dessous duquel les détections sont ignorées. */
   minConfidence?: number;
+  /** Zone à analyser [x, y, l, h] en px ; le reste (légende, consignes) est ignoré. */
+  zone?: [number, number, number, number] | undefined;
 };
 
 export const DEFAULT_ANALYZE: AnalyzeOptions = {
@@ -92,6 +96,8 @@ export type AnalysisResult = {
   elements: PlanElement[];
   /** Zone du dessin [x, y, l, h] si elle a pu être isolée (détections hors zone écartées). */
   zone?: [number, number, number, number];
+  /** Espacement des marches d'escalier (px), repère de taille réelle. */
+  stairPitch?: number;
   timings: StepTiming[];
 };
 

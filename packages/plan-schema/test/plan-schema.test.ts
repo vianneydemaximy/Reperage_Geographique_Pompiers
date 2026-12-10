@@ -76,13 +76,24 @@ function sampleBuilding(): Building {
         },
         0.8,
       ),
-      createManualElement({ kind: "youAreHere", position: [5, 1] }),
     ],
   };
   return { ...b, levels: [level] };
 }
 
 describe("validation", () => {
+  it("migre un plan 0.1.0 en retirant « Vous êtes ici »", () => {
+    const old = structuredClone(sampleBuilding()) as unknown as {
+      schemaVersion: string;
+      levels: { elements: unknown[] }[];
+    };
+    const count = old.levels[0]!.elements.length;
+    old.schemaVersion = "0.1.0";
+    old.levels[0]!.elements.push({ kind: "youAreHere", position: [5, 1] });
+    const res = validateBuilding(old);
+    expect(res.ok && res.value.levels[0]!.elements.length).toBe(count);
+  });
+
   it("accepte un bâtiment complet", () => {
     const res = validateBuilding(sampleBuilding());
     expect(res.ok).toBe(true);
@@ -212,7 +223,7 @@ describe("exports", () => {
   it("GeoJSON avec y inversé et étiquettes OSM", () => {
     const b = sampleBuilding();
     const fc = levelToGeoJSON(b, b.levels[0]!);
-    expect(fc.features).toHaveLength(8);
+    expect(fc.features).toHaveLength(7);
     const exit = fc.features.find((f) => f.properties.kind === "emergencyExit");
     expect(exit?.geometry).toEqual({ type: "Point", coordinates: [10, -5] });
     expect(exit?.properties.entrance).toBe("emergency");

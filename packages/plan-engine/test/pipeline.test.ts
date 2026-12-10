@@ -51,13 +51,12 @@ describe("pipeline sur image synthétique", () => {
 const plan = (f: string) => fileURLToPath(new URL(`../../../plans/${f}`, import.meta.url));
 
 describe.skipIf(!existsSync(plan("R.jpg")))("non-régression sur plans/", () => {
-  it("R.jpg (Costco) : issues, matériel, « Vous êtes ici », < 10 s", async () => {
+  it("R.jpg (Costco) : issues, matériel, < 10 s", async () => {
     const res = runFullPipeline(cv, await decodeWithSharp(plan("R.jpg")));
     const count = (k: string) => res.elements.filter((e) => e.kind === k).length;
     expect(res.cornerConfidence).toBeGreaterThan(0.5);
     expect(count("emergencyExit")).toBeGreaterThanOrEqual(15);
     expect(count("equipment")).toBeGreaterThanOrEqual(30);
-    expect(count("youAreHere")).toBe(1);
     expect(count("wall")).toBeGreaterThan(100);
     // Garde-fou contre l'explosion des faux positifs (15 portes mesurées au 4 déc.).
     expect(count("door")).toBeLessThanOrEqual(30);
@@ -91,7 +90,9 @@ describe.skipIf(!existsSync(plan("R.jpg")))("non-régression sur plans/", () => 
 // Jeu de test de l'école (PRD A4, ADR 0008) : ignoré tant que plans-ece/ ne contient pas de photo.
 const eceDir = fileURLToPath(new URL("../../../plans-ece/", import.meta.url));
 const ecePhotos = existsSync(eceDir)
-  ? readdirSync(eceDir).filter((f) => /^ece-.*\.(jpe?g|png|webp)$/i.test(f))
+  ? readdirSync(eceDir, { recursive: true, encoding: "utf8" }).filter((f) =>
+      /\.(jpe?g|png|webp)$/i.test(f),
+    )
   : [];
 
 describe.skipIf(ecePhotos.length === 0)("jeu de test ECE (T-01, ENF-2)", () => {

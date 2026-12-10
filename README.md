@@ -21,7 +21,7 @@ le matériel).
 | Entrée                   | Photo (caméra), import JPG/PNG/WebP, PDF (choix de la page). HEIC seulement si le navigateur le décode (Safari).                                              |
 | Redressement             | Détection automatique des 4 coins + ajustement manuel ; homographie enregistrée.                                                                              |
 | Prétraitements           | Balance des blancs, reflets (inpainting), CLAHE, débruitage, netteté — activables, aperçu avant/après.                                                        |
-| Détection (heuristiques) | Murs (morphologie), **portes** (ouvertures entre murs, « à vérifier »), issues et cheminements (vert), matériel (rouge), « Vous êtes ici » (bleu).            |
+| Détection (heuristiques) | Murs (morphologie), **portes** (ouvertures entre murs, « à vérifier »), issues et cheminements (vert), matériel (rouge).                                      |
 | Texte                    | Non lu dans l'application (les textes restent visibles sur la photo, ADR 0022) ; OCR disponible dans la CLI.                                                  |
 | Échelle                  | **Porte de 90 cm** (2 touchers, ±10 %), estimation par la médiane des portes détectées, étalonnage 2 points + distance ; méthode et incertitude enregistrées. |
 | Orientation              | Entrée de référence **+ direction d'entrée** (repère des pompiers, ADR 0007) → entrée en bas ; rotation libre (2 doigts, Maj + molette, boutons).             |

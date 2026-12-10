@@ -1,7 +1,7 @@
 /**
  * Charte graphique partagée entre le rendu de l'application et l'export SVG.
  * Couleurs issues des conventions NF X 08-070 / ISO 7010 : vert = évacuation,
- * rouge = matériel incendie, bleu = « Vous êtes ici ».
+ * rouge = matériel incendie.
  */
 import type { ElementKind, EquipmentType } from "./types";
 
@@ -15,7 +15,6 @@ export const PLAN_COLORS = {
   elevator: "#0369a1",
   equipment: "#d4111e",
   label: "#111827",
-  youAreHere: "#1d4ed8",
 } as const satisfies Record<ElementKind, string>;
 
 /** Libellés français des catégories (interface et légende). */
@@ -29,7 +28,6 @@ export const KIND_LABELS_FR: Record<ElementKind, string> = {
   elevator: "Ascenseurs",
   equipment: "Équipements",
   label: "Étiquettes",
-  youAreHere: "Vous êtes ici",
 };
 
 export const EQUIPMENT_LABELS_FR: Record<EquipmentType, string> = {

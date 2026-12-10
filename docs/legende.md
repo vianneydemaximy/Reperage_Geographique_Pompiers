@@ -2,7 +2,7 @@
 
 Les plans d'évacuation français suivent la norme **NF X 08-070** et utilisent les
 pictogrammes **ISO 7010** : **vert** = évacuation et secours, **rouge** = matériel et
-alarme incendie, **bleu** = consignes / « Vous êtes ici » (usage courant, non normatif),
+alarme incendie, **bleu** = consignes (usage courant, non normatif),
 **jaune** = danger.
 
 ## Priorités de détection
@@ -23,7 +23,6 @@ risques, point de rassemblement, alarme et déclencheurs manuels.
 | `elevator`        | surface bleue                             | ❌ manuel                                         |
 | `room`            | surface grise + nom                       | ❌ manuel (nom rattaché par OCR)                  |
 | `label`           | texte                                     | ✅ OCR Tesseract                                  |
-| `youAreHere`      | rond bleu « Vous êtes ici »               | ⚠️ candidat bleu, confiance faible                |
 | `equipment`       | carré rouge (ou vert) + abréviation       | ⚠️ pictogramme rouge compact, type « à préciser » |
 
 ## Types d'équipement (`equipmentType`) et ISO 7010

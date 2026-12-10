@@ -39,8 +39,12 @@ export function FinishPanel({ building, level }: { building: Building; level: Le
     },
     {
       ok: marks.scale,
-      title: marks.scale ? "Échelle réglée" : "Échelle provisoire",
-      text: marks.scale ? "Distances fiables." : "Les distances seront approximatives.",
+      title: marks.scale ? "Échelle réglée" : "Échelle par défaut",
+      text: !marks.scale
+        ? "Les distances seront très approximatives."
+        : level.scale.uncertainty > 0.1
+          ? "Estimée d'après les portes."
+          : "Distances fiables.",
       step: "landmarks",
     },
     {

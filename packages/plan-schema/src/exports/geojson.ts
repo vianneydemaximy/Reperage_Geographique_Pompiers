@@ -70,8 +70,6 @@ function osmTags(el: PlanElement, level: Level): Record<string, unknown> {
       };
     case "label":
       return { ...base, name: el.text };
-    case "youAreHere":
-      return { ...base, information: "you_are_here" };
   }
 }
 

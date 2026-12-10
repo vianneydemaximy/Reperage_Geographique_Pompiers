@@ -48,7 +48,9 @@ export function LandmarksPanel({ building, level }: { building: Building; level:
             <strong>Échelle du plan</strong>
             <p className="muted small" data-testid="scale-status">
               {level.scale.method === "provisional"
-                ? "Échelle provisoire (non étalonnée)."
+                ? level.scale.uncertainty < 0.5
+                  ? "Échelle par défaut, estimée d'après les marches d'escalier."
+                  : "Échelle par défaut (estimation grossière), à régler si possible."
                 : `${(level.scale.metersPerPixel * 100).toFixed(2)} cm/px, ${scaleMethodFr(level.scale.method)}, ±${Math.round(level.scale.uncertainty * 100)} %`}
             </p>
           </div>

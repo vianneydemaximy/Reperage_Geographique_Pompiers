@@ -1446,11 +1446,10 @@ label.check {
   border-radius: 3px;
   flex: none;
 }
-.tick.red {
-  background: #d4111e;
-}
-.tick.green {
-  background: #008a3e;
+.answer-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
 }
 .tick.grey {
   background: #5b7c80;
@@ -1902,4 +1901,48 @@ label.check {
 }
 .legend-view.large canvas {
   width: 260%;
+}
+
+/* Repère d'échelle sur le plan. */
+.scale-bar {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--chrome);
+  color: var(--chrome-text);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.scale-ruler {
+  display: flex;
+  height: 8px;
+  border: 1px solid currentColor;
+}
+.scale-ruler i {
+  flex: 1;
+}
+.scale-ruler i:nth-child(odd) {
+  background: currentColor;
+}
+
+/* Choix de l'étage en un toucher. */
+.floors {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.floors .btn {
+  padding-inline: 0;
+  justify-content: center;
+}
+.floors .btn.active {
+  background: var(--accent);
+  color: #fff;
 }

@@ -59,7 +59,7 @@ async function main() {
   const { cv } = await loadOpenCv();
   console.log(`OpenCV chargé en ${Math.round(performance.now() - t0)} ms`);
 
-  const files = readdirSync(dir)
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((f) => /\.(jpe?g|png|webp)$/i.test(f))
     .sort();
   for (const f of files) {
@@ -113,7 +113,7 @@ async function main() {
     const stepMs = (step: string) => timings.find((t) => t.step === step)?.ms ?? 0;
     console.log(
       `${f.padEnd(60)} ${String(totalMs).padStart(8)} ms  murs=${count("wall")} portes=${count("door")} issues=${count("emergencyExit")} ` +
-        `chemins=${count("evacuationRoute")} équip.=${count("equipment")} ici=${count("youAreHere")} textes=${count("label")}` +
+        `chemins=${count("evacuationRoute")} équip.=${count("equipment")} textes=${count("label")}` +
         `  [murs ${stepMs("walls")} ms, portes ${stepMs("doors")} ms]`,
     );
   }

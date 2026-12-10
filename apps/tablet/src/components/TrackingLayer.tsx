@@ -269,7 +269,8 @@ export function TrackingLayer({
           );
           angles.current[t.id] = headingDeg;
         }
-        const r = sym * 0.5;
+        // Un binôme occupe environ 1 m au sol ; jamais moins qu'un point lisible à l'écran.
+        const r = Math.max(0.5, sym * 0.3);
         return (
           <g key={t.id} style={{ transform: `translate(${x}px, ${y}px)`, transition }}>
             <circle

@@ -7,6 +7,7 @@
  * @reperage/plan-schema. Toutes les étapes sont chronométrées.
  */
 import {
+  DEFAULT_ANALYZE,
   DEFAULT_PREPROCESS,
   pixelsToMeters,
   translateElements,
@@ -34,13 +35,15 @@ import {
 } from "@reperage/plan-schema";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { DETECTED_KINDS, mergeDetections } from "../domain/editing";
+import { reframeLevel, type Reframed } from "../domain/reframe";
 import { putImage } from "./db";
 
 setPdfWorkerSrc(pdfWorkerUrl);
 
 /** Côté max de l'image de travail (coins) et de l'image redressée (analyse). */
 export const WORK_MAX_SIDE = 3000;
-export const RECTIFIED_MAX_SIDE = 2000;
+// Le panneau entier est redressé : de la marge pour que le dessin garde sa définition.
+export const RECTIFIED_MAX_SIDE = 2800;
 
 let engine: PlanEngine | null = null;
 
@@ -134,10 +137,38 @@ export type ProcessResult = {
   level: Level;
   rectified: RasterImage;
   preprocessed: RasterImage;
+  /** Déplacement des positions d'avant le recadrage (`null` : autre photo). */
+  move: Reframed["move"];
   /** Zone du dessin dans l'image redressée, si isolée. */
   zone?: [number, number, number, number] | undefined;
   timings: StepTiming[];
 };
+
+/**
+ * Rectangle du dessin dans l'image prétraitée, ou rien s'il occupe presque toute l'image
+ * (pas de légende à écarter).
+ */
+function drawingZone(
+  drawing: Quad,
+  h: Matrix3,
+  pre: { image: RasterImage; offset: Point },
+): [number, number, number, number] | undefined {
+  const pts = drawing.map(([x, y]) => {
+    const d = h[6] * x + h[7] * y + h[8];
+    return [(h[0] * x + h[1] * y + h[2]) / d, (h[3] * x + h[4] * y + h[5]) / d] as Point;
+  });
+  const { width, height } = pre.image;
+  const margin = Math.max(width, height) * 0.02;
+  const clamp = (v: number, max: number) => Math.round(Math.min(max, Math.max(0, v)));
+  const xs = pts.map((p) => p[0] - pre.offset[0]);
+  const ys = pts.map((p) => p[1] - pre.offset[1]);
+  const x0 = clamp(Math.min(...xs) - margin, width);
+  const y0 = clamp(Math.min(...ys) - margin, height);
+  const w = clamp(Math.max(...xs) + margin, width) - x0;
+  const ht = clamp(Math.max(...ys) + margin, height) - y0;
+  if (w < 50 || ht < 50 || w * ht > width * height * 0.85) return undefined;
+  return [x0, y0, w, ht];
+}
 
 /**
  * Redresse, prétraite et analyse un niveau. `corners` en px de l'image de
@@ -150,6 +181,7 @@ export async function processLevel(
   corners: Quad,
   options: PreprocessOptions = DEFAULT_PREPROCESS,
   onStage?: (stage: string) => void,
+  drawing?: Quad,
 ): Promise<ProcessResult> {
   const eng = getEngine();
   const timings: StepTiming[] = [];
@@ -166,7 +198,11 @@ export async function processLevel(
   const preprocessed = { ...pre.image, data: new Uint8ClampedArray(pre.image.data) };
 
   onStage?.("Détection des murs, portes, issues et équipements…");
-  const analysis = await eng.analyze(pre.image);
+  const zoneInPre = drawing && drawingZone(drawing, rect.homography, pre);
+  const analysis = await eng.analyze(
+    pre.image,
+    zoneInPre ? { ...DEFAULT_ANALYZE, zone: zoneInPre } : DEFAULT_ANALYZE,
+  );
   timings.push(...analysis.timings);
 
   // Homographie depuis l'image ORIGINALE : H · diag(k, k, 1).
@@ -200,21 +236,41 @@ export async function processLevel(
     rectifiedImageId,
     rectifiedWidth: rectified.width,
     rectifiedHeight: rectified.height,
-    preprocessing: options as unknown as Record<string, unknown>,
+    preprocessing: {
+      ...(options as unknown as Record<string, unknown>),
+      // Gardée avec les réglages pour retrouver la légende après réouverture du plan.
+      ...(analysis.stairPitch ? { stairPitch: analysis.stairPitch } : {}),
+      ...(analysis.zone
+        ? {
+            drawingZone: [
+              analysis.zone[0] + pre.offset[0],
+              analysis.zone[1] + pre.offset[1],
+              analysis.zone[2],
+              analysis.zone[3],
+            ],
+          }
+        : {}),
+    },
   };
-  const mpp = level.scale.metersPerPixel;
+  const { level: base, move } = reframeLevel(level, sourceInfo);
+  const mpp = base.scale.metersPerPixel;
   const detected = pixelsToMeters(translateElements(analysis.elements, pre.offset), mpp);
   // Les détections « auto » précédentes de ces types sont remplacées (portes comprises :
   // sinon chaque nouvelle analyse les dupliquerait) ; les éléments confirmés ou manuels restent.
-  const merged = mergeDetections({ ...level, source: sourceInfo }, detected, DETECTED_KINDS);
+  const merged = mergeDetections(base, detected, DETECTED_KINDS);
   const [dx, dy] = pre.offset;
   const z = analysis.zone;
   const zone: ProcessResult["zone"] = z && [z[0] + dx, z[1] + dy, z[2], z[3]];
-  return { level: merged, rectified, preprocessed, zone, timings };
+  return { level: merged, rectified, preprocessed, move, zone, timings };
 }
 
 /** Aperçu des prétraitements (avant/après) sans analyse. */
 export async function previewPreprocess(rectified: RasterImage, options: PreprocessOptions) {
   const copy = { ...rectified, data: new Uint8ClampedArray(rectified.data) };
   return getEngine().preprocess(copy, options);
+}
+
+/** Image redressée d'un plan rouvert (regroupement des symboles, vignettes). */
+export async function loadRectified(blob: Blob): Promise<RasterImage> {
+  return decodeImage(blob, RECTIFIED_MAX_SIDE);
 }

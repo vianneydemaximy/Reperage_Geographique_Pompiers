@@ -4,7 +4,7 @@
   "properties": {
     "schemaVersion": {
       "type": "string",
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "id": {
       "description": "Identifiant unique (UUID ou équivalent)",
@@ -917,65 +917,6 @@
                     "position",
                     "text"
                   ]
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "description": "Identifiant unique (UUID ou équivalent)",
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "confidence": {
-                      "description": "Score de confiance [0, 1] ; 1 pour un ajout manuel",
-                      "type": "number",
-                      "minimum": 0,
-                      "maximum": 1
-                    },
-                    "status": {
-                      "description": "auto = détecté non vérifié, confirmed = vérifié par l'utilisateur, manual = ajouté à la main",
-                      "type": "string",
-                      "enum": [
-                        "auto",
-                        "confirmed",
-                        "manual"
-                      ]
-                    },
-                    "source": {
-                      "type": "string",
-                      "enum": [
-                        "auto",
-                        "manual"
-                      ]
-                    },
-                    "note": {
-                      "type": "string"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "const": "youAreHere"
-                    },
-                    "position": {
-                      "description": "Point [x, y] en mètres, repère local du niveau",
-                      "type": "array",
-                      "prefixItems": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "number"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "confidence",
-                    "status",
-                    "source",
-                    "kind",
-                    "position"
-                  ]
                 }
               ]
             }
@@ -1063,6 +1004,6 @@
     "levels",
     "metadata"
   ],
-  "$id": "https://github.com/vianneydemaximy/Reperage_Geographique_Pompiers/schema/plan.schema.v0.1.0.json",
-  "title": "Plan de bâtiment pour le repérage des sapeurs-pompiers (v0.1.0)"
+  "$id": "https://github.com/vianneydemaximy/Reperage_Geographique_Pompiers/schema/plan.schema.v0.2.0.json",
+  "title": "Plan de bâtiment pour le repérage des sapeurs-pompiers (v0.2.0)"
 }

@@ -11,8 +11,9 @@ import {
 import type { CV } from "./cv/opencv";
 import { detectColorElements } from "./steps/colors";
 import { detectDoors } from "./steps/doors";
+import { detectStairPitch } from "./steps/stairs";
 import { downscale, rectify } from "./steps/geometry";
-import { detectDrawingCorners, detectDrawingZone, keepInZone } from "./steps/zone";
+import { cropRaster, detectDrawingCorners, detectDrawingZone, keepInZone } from "./steps/zone";
 import { preprocess } from "./steps/preprocess";
 import { detectWalls } from "./steps/walls";
 import { leaderLines } from "./steps/wall-clean";
@@ -33,6 +34,12 @@ export function analyze(
   img: RasterImage,
   opts: AnalyzeOptions = DEFAULT_ANALYZE,
 ): AnalysisResult {
+  // Zone imposée (dessin repéré au cadrage) : on n'analyse qu'elle.
+  if (opts.zone) {
+    const { zone, ...rest } = opts;
+    const res = analyze(cv, cropRaster(img, zone), rest);
+    return { ...res, elements: translateElements(res.elements, [zone[0], zone[1]]), zone };
+  }
   const timer = new StepTimer();
   const elements: PlanElement[] = [];
   if (opts.walls) {
@@ -43,15 +50,22 @@ export function analyze(
       elements.push(...timer.measure("doors", () => detectDoors(cv, img, walls, wallOpts)));
     }
   }
-  if (opts.colors) elements.push(...timer.measure("colors", () => detectColorElements(cv, img)));
-  removeLeaderLine(elements, Math.max(img.width, img.height));
+  let marker: Point | undefined;
+  if (opts.colors) {
+    const found = timer.measure("colors", () => detectColorElements(cv, img));
+    elements.push(...found.elements);
+    marker = found.marker;
+  }
+  if (marker) removeLeaderLine(elements, marker, Math.max(img.width, img.height));
   const zone = timer.measure("zone", () => detectDrawingZone(cv, img));
   const side = Math.max(img.width, img.height);
   const inDrawing = zone ? keepInZone(elements, zone.rect, side * 0.02) : elements;
+  const stairPitch = opts.walls ? detectStairPitch(cv, img) : undefined;
   const minConf = opts.minConfidence ?? 0;
   return {
     elements: inDrawing.filter((e) => e.confidence >= minConf),
     ...(zone ? { zone: zone.rect } : {}),
+    ...(stairPitch ? { stairPitch } : {}),
     timings: timer.timings,
   };
 }
@@ -60,15 +74,13 @@ export function analyze(
  * Retire le trait qui relie la pastille « Vous êtes ici » au plan : il est pris pour un mur
  * (trait sombre, long et droit). En place.
  */
-function removeLeaderLine(elements: PlanElement[], side: number): void {
-  const marker = elements.find((e) => e.kind === "youAreHere");
-  if (!marker || marker.kind !== "youAreHere") return;
+function removeLeaderLine(elements: PlanElement[], marker: Point, side: number): void {
   const walls = elements.flatMap((e, i) =>
     e.kind === "wall" && e.points.length === 2
       ? [{ i, a: e.points[0]!, b: e.points[1]!, thickness: e.thickness, confidence: 0 }]
       : [],
   );
-  const drop = leaderLines(walls, marker.position, side * 0.04);
+  const drop = leaderLines(walls, marker, side * 0.04);
   const idx = new Set([...drop].map((k) => walls[k]!.i));
   for (let i = elements.length - 1; i >= 0; i--) if (idx.has(i)) elements.splice(i, 1);
 }

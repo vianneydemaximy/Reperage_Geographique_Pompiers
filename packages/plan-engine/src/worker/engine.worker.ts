@@ -7,7 +7,7 @@ import * as Comlink from "comlink";
 import { loadOpenCv } from "../cv/opencv";
 import { analyze } from "../pipeline";
 import { rectify } from "../steps/geometry";
-import { detectDrawingCorners } from "../steps/zone";
+import { detectPlanCorners } from "../steps/zone";
 import { preprocess } from "../steps/preprocess";
 import { StepTimer } from "../timing";
 import type {
@@ -35,7 +35,7 @@ const api: PlanEngineApi = {
   async detectCorners(image: RasterImage): Promise<CornerDetection> {
     const { cv } = await loadOpenCv();
     const timer = new StepTimer();
-    const res = timer.measure("corners", () => detectDrawingCorners(cv, image));
+    const res = timer.measure("corners", () => detectPlanCorners(cv, image));
     return { ...res, timings: timer.timings };
   },
 

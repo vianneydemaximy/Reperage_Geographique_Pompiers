@@ -198,6 +198,48 @@ export function patchSimilarity(
   return best;
 }
 
+/** Au-dessus, le dessin de gauche est un aplat blanc (porte) et non un objet fin (extincteur). */
+export const SOLID_FILL = 0.45;
+
+/** Cadre resserré sur le carré rouge, si on le distingue. */
+function redSquare(img: RasterImage, box: Box): Box {
+  const { width: W, height: H, data } = img;
+  const x0 = Math.max(0, Math.round(box.x));
+  const y0 = Math.max(0, Math.round(box.y));
+  const x1 = Math.min(W - 1, Math.round(box.x + box.w));
+  const y1 = Math.min(H - 1, Math.round(box.y + box.h));
+  const red = (x: number, y: number) => {
+    const k = (y * W + x) * 4;
+    return data[k]! - data[k + 1]! > 35 && data[k]! - data[k + 2]! > 25;
+  };
+  const cols: number[] = [];
+  const rows: number[] = [];
+  for (let x = x0; x <= x1; x++) {
+    let c = 0;
+    for (let y = y0; y <= y1; y++) if (red(x, y)) c++;
+    if (c > (y1 - y0) * 0.4) cols.push(x);
+  }
+  for (let y = y0; y <= y1; y++) {
+    let c = 0;
+    for (let x = x0; x <= x1; x++) if (red(x, y)) c++;
+    if (c > (x1 - x0) * 0.4) rows.push(y);
+  }
+  if (cols.length <= 3 || rows.length <= 3) return box;
+  const x = cols[0]!;
+  const y = rows[0]!;
+  return { x, y, w: cols[cols.length - 1]! - x + 1, h: rows[rows.length - 1]! - y + 1 };
+}
+
+/** Part de pixels clairs dans la moitié gauche du pictogramme (là où est le dessin). */
+export function whiteFill(img: RasterImage, box: Box): number {
+  const patch = symbolPatch(img, redSquare(img, box));
+  const n = PATCH + 2;
+  const values: number[] = [];
+  for (let y = 3; y <= 18; y++) for (let x = 2; x <= 12; x++) values.push(patch[y * n + x]!);
+  const cut = (Math.min(...values) + Math.max(...values)) / 2;
+  return values.filter((v) => v > cut).length / values.length;
+}
+
 /**
  * Regroupe des pictogrammes (centres en pixels de l'image redressée) par ressemblance.
  * Regroupement par lien complet simplifié : un symbole rejoint le premier groupe dont il
@@ -264,6 +306,15 @@ export function groupSymbols(
     groups[best.a]!.push(...groups[best.b]!);
     groups.splice(best.b, 1);
   }
+  // Deux formes proches (extincteur / porte coupe-feu) se confondent à cette résolution :
+  // la part de blanc les sépare. Mieux vaut une question de plus qu'un type faux.
+  const fills = boxes.map((b) => whiteFill(img, b));
+  const split = groups.flatMap((g) =>
+    [g.filter((i) => fills[i]! < SOLID_FILL), g.filter((i) => fills[i]! >= SOLID_FILL)].filter(
+      (part) => part.length > 0,
+    ),
+  );
+  groups.splice(0, groups.length, ...split);
   for (const g of groups) g.sort((x, y) => x - y);
   return groups.sort((a, b) => b.length - a.length || a[0]! - b[0]!);
 }

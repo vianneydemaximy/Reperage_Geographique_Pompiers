@@ -54,16 +54,16 @@ terrain ».
 
 ## Métriques
 
-| Élément                                                                         | Méthode                                                                                                                          |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Issues, portes, matériel, « vous êtes ici », escaliers / ascenseurs (centroïde) | Appariement glouton un-à-un, tolérance = 1,5 % de la diagonale de l'image redressée → VP/FP/FN, précision, rappel, F1            |
-| Matériel par type                                                               | Score global indépendant du type + exactitude du type parmi les paires appariées + score par `equipmentType`                     |
-| Murs                                                                            | Rastérisation des polylignes avec leur épaisseur ; précision = part des px prédits dans la VT dilatée de 3 px, rappel symétrique |
-| Cheminements                                                                    | Polygones remplis + tracés épais (1 % de la diagonale) → IoU                                                                     |
-| Textes (OCR)                                                                    | Normalisation (minuscules, sans accents ni ponctuation) ; précision / rappel sur le sac de mots des `label` et `room.name`       |
-| Échelle                                                                         | Erreur relative de `metersPerPixel` ; « non estimée » si la méthode prédite est `provisional`                                    |
-| Coins                                                                           | Distance moyenne (px source) entre coins prédits et annotés, si les deux existent                                                |
-| Temps                                                                           | Par étape et total ; signalé au-delà de 10 s (objectif) et 60 s (maximum)                                                        |
+| Élément                                                      | Méthode                                                                                                                          |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Issues, portes, matériel, escaliers / ascenseurs (centroïde) | Appariement glouton un-à-un, tolérance = 1,5 % de la diagonale de l'image redressée → VP/FP/FN, précision, rappel, F1            |
+| Matériel par type                                            | Score global indépendant du type + exactitude du type parmi les paires appariées + score par `equipmentType`                     |
+| Murs                                                         | Rastérisation des polylignes avec leur épaisseur ; précision = part des px prédits dans la VT dilatée de 3 px, rappel symétrique |
+| Cheminements                                                 | Polygones remplis + tracés épais (1 % de la diagonale) → IoU                                                                     |
+| Textes (OCR)                                                 | Normalisation (minuscules, sans accents ni ponctuation) ; précision / rappel sur le sac de mots des `label` et `room.name`       |
+| Échelle                                                      | Erreur relative de `metersPerPixel` ; « non estimée » si la méthode prédite est `provisional`                                    |
+| Coins                                                        | Distance moyenne (px source) entre coins prédits et annotés, si les deux existent                                                |
+| Temps                                                        | Par étape et total ; signalé au-delà de 10 s (objectif) et 60 s (maximum)                                                        |
 
 Les agrégats sont des **micro-moyennes** (sommes des VP/FP/FN ou des pixels sur toutes
 les images).

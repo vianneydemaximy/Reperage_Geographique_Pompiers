@@ -29,6 +29,7 @@ import { replaceElement, usePlanStore } from "../store/planStore";
 import { useTrackingStore } from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
 import { ElementView } from "./ElementView";
+import { ScaleBar } from "./ScaleBar";
 import { TrackingLayer } from "./TrackingLayer";
 import { useSize, useStoredImageUrl } from "./hooks";
 
@@ -241,6 +242,7 @@ export function PlanCanvas({
           )}
         </g>
       </svg>
+      {level.source && <ScaleBar pxPerMeter={view.scale} scale={level.scale} />}
       {tool !== "select" && mode === "edit" && <ToolHint />}
     </div>
   );
