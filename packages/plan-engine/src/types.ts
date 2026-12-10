@@ -71,6 +71,8 @@ export type PreprocessResult = {
 
 export type AnalyzeOptions = {
   walls: boolean;
+  /** Portes = ouvertures entre murs colinéaires (nécessite `walls`). */
+  doors: boolean;
   colors: boolean;
   /** Épaisseur minimale d'un trait de mur en px (image redressée). */
   minWallLength?: number;
@@ -78,7 +80,12 @@ export type AnalyzeOptions = {
   minConfidence?: number;
 };
 
-export const DEFAULT_ANALYZE: AnalyzeOptions = { walls: true, colors: true, minConfidence: 0.2 };
+export const DEFAULT_ANALYZE: AnalyzeOptions = {
+  walls: true,
+  doors: true,
+  colors: true,
+  minConfidence: 0.2,
+};
 
 export type AnalysisResult = {
   /** Éléments en px de l'image redressée. */

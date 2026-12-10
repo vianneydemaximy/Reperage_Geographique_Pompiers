@@ -1,0 +1,36 @@
+{
+  "id": "perte-liaison",
+  "name": "Perte de liaison",
+  "description": "Deux pompiers. Le 2 entre dans le local serveur et sa balise se tait définitivement à partir de 25 s (liaison perdue). Le 1 continue d'émettre en parcourant le couloir puis l'open space.",
+  "durationS": 60,
+  "devices": [
+    {
+      "deviceId": "1",
+      "label": "Pompier 1",
+      "startS": 0,
+      "path": [
+        [0, 0],
+        [0, 10.5],
+        [1.5, 10.5],
+        [5, 10.5],
+        [5, 12.5],
+        [9, 12.5],
+        [9, 9],
+        [5, 9]
+      ]
+    },
+    {
+      "deviceId": "2",
+      "label": "Pompier 2",
+      "startS": 1.5,
+      "path": [
+        [0, 0],
+        [0, 5.5],
+        [1.5, 5.5],
+        [5, 5.5],
+        [8, 6]
+      ],
+      "silences": [{ "fromS": 25 }]
+    }
+  ]
+}

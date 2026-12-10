@@ -10,8 +10,8 @@ l'échelle**), et exportable vers des formats ouverts (SVG, GeoJSON, à terme Op
 
 ## Décision
 
-- **JSON maison versionné** (`schemaVersion: "0.1.0"`), inspiré de GeoJSON et d'OSM *Simple
-  Indoor Tagging*. Structure : `Building` → `Level[]` → éléments (`wall`, `room`, `door`,
+- **JSON maison versionné** (`schemaVersion: "0.1.0"`), inspiré de GeoJSON et d'OSM _Simple
+  Indoor Tagging_. Structure : `Building` → `Level[]` → éléments (`wall`, `room`, `door`,
   `emergencyExit`, `evacuationRoute`, `stair`, `elevator`, `equipment`, `label`,
   `youAreHere`), chacun avec `confidence`, `status` (`auto`/`confirmed`/`manual`), `source`.
   Emplacement `layers` réservé aux couches dynamiques (non implémenté).

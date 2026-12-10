@@ -39,7 +39,7 @@ import {
   type SourceImage,
 } from "@reperage/plan-schema";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { mergeDetections } from "../domain/editing";
+import { DETECTED_KINDS, mergeDetections } from "../domain/editing";
 import { putImage } from "./db";
 
 setPdfWorkerSrc(pdfWorkerUrl);
@@ -182,7 +182,7 @@ export async function processLevel(
   timings.push(...pre.timings);
   const preprocessed = { ...pre.image, data: new Uint8ClampedArray(pre.image.data) };
 
-  onStage?.("Détection des murs, issues et équipements…");
+  onStage?.("Détection des murs, portes, issues et équipements…");
   const analysis = await eng.analyze(pre.image);
   timings.push(...analysis.timings);
 
@@ -221,13 +221,9 @@ export async function processLevel(
   };
   const mpp = level.scale.metersPerPixel;
   const detected = pixelsToMeters(translateElements(analysis.elements, pre.offset), mpp);
-  const merged = mergeDetections({ ...level, source: sourceInfo }, detected, [
-    "wall",
-    "emergencyExit",
-    "evacuationRoute",
-    "equipment",
-    "youAreHere",
-  ]);
+  // Les détections « auto » précédentes de ces types sont remplacées (portes comprises :
+  // sinon chaque nouvelle analyse les dupliquerait) ; les éléments confirmés ou manuels restent.
+  const merged = mergeDetections({ ...level, source: sourceInfo }, detected, DETECTED_KINDS);
   return { level: merged, rectified, preprocessed, timings };
 }
 

@@ -2,6 +2,7 @@
 import { orientToEntrance } from "../app/actions";
 import { rotateAt, zoomAt } from "../domain/view";
 import { useUiStore } from "../store/uiStore";
+import { Icon } from "./Icon";
 
 export function ViewControls({
   width,
@@ -18,79 +19,72 @@ export function ViewControls({
   return (
     <>
       <div className="floating right">
-        <button
-          className="btn"
-          aria-label="Zoomer"
-          onClick={() => ui.set({ view: zoomAt(ui.view, 1.4, c) })}
-        >
-          <span className="icon">＋</span>
-        </button>
-        <button
-          className="btn"
-          aria-label="Dézoomer"
-          onClick={() => ui.set({ view: zoomAt(ui.view, 1 / 1.4, c) })}
-        >
-          <span className="icon">－</span>
-        </button>
-        <button
-          className="btn"
-          aria-label="Tourner à gauche"
-          onClick={() => ui.set({ view: rotateAt(ui.view, -step, c) })}
-        >
-          <span className="icon">⟲</span>
-        </button>
-        <button
-          className="btn"
-          aria-label="Tourner à droite"
-          onClick={() => ui.set({ view: rotateAt(ui.view, step, c) })}
-        >
-          <span className="icon">⟳</span>
-        </button>
-        <button
-          className="btn"
-          aria-label="Revenir à l'orientation de référence"
-          title="Orientation de référence (entrée des secours en bas)"
-          onClick={() => orientToEntrance(width, height)}
-        >
-          <span className="icon">⌂</span>
-        </button>
+        <div className="toolbar">
+          <button
+            className="btn"
+            aria-label="Zoomer"
+            onClick={() => ui.set({ view: zoomAt(ui.view, 1.4, c) })}
+          >
+            <Icon name="plus" size={26} />
+          </button>
+          <button
+            className="btn"
+            aria-label="Dézoomer"
+            onClick={() => ui.set({ view: zoomAt(ui.view, 1 / 1.4, c) })}
+          >
+            <Icon name="minus" size={26} />
+          </button>
+          <button
+            className="btn"
+            aria-label="Tourner à gauche"
+            onClick={() => ui.set({ view: rotateAt(ui.view, -step, c) })}
+          >
+            <Icon name="rotateLeft" />
+          </button>
+          <button
+            className="btn"
+            aria-label="Tourner à droite"
+            onClick={() => ui.set({ view: rotateAt(ui.view, step, c) })}
+          >
+            <Icon name="rotateRight" />
+          </button>
+          <button
+            className="btn"
+            aria-label="Revenir à l'orientation de référence"
+            title="Orientation de référence (entrée des secours en bas)"
+            onClick={() => orientToEntrance(width, height)}
+          >
+            <Icon name="home" />
+          </button>
+        </div>
       </div>
       {hasPhoto && (
-        <div
-          className="floating left"
-          style={{
-            background: "var(--panel)",
-            padding: 8,
-            borderRadius: 12,
-            border: "2px solid var(--border)",
-            minWidth: 230,
-          }}
-        >
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={ui.showBackground}
-              onChange={(e) => ui.set({ showBackground: e.target.checked })}
-            />
-            Photo redressée
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={ui.showVector}
-              onChange={(e) => ui.set({ showVector: e.target.checked })}
-            />
-            Plan vectorisé
-          </label>
+        <div className="floating left layers">
+          <button
+            className="chip"
+            aria-pressed={ui.showBackground}
+            title="Photo redressée en fond"
+            onClick={() => ui.set({ showBackground: !ui.showBackground })}
+          >
+            <Icon name="camera" size={20} /> Photo
+          </button>
+          <button
+            className="chip"
+            aria-pressed={ui.showVector}
+            title="Ce que l'analyse a reconnu (murs, portes, issues…)"
+            onClick={() => ui.set({ showVector: !ui.showVector })}
+          >
+            <Icon name="layers" size={20} /> Détections
+          </button>
           {ui.showBackground && ui.showVector && (
-            <label className="muted">
-              Opacité photo {Math.round(ui.backgroundOpacity * 100)} %
+            <label className="opacity" title="Opacité de la photo">
               <input
                 type="range"
                 min={0}
                 max={1}
                 step={0.05}
                 value={ui.backgroundOpacity}
+                aria-label={`Opacité de la photo ${Math.round(ui.backgroundOpacity * 100)} %`}
                 onChange={(e) => ui.set({ backgroundOpacity: Number(e.target.value) })}
               />
             </label>

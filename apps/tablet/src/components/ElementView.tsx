@@ -150,8 +150,41 @@ function ElementViewImpl({
     case "equipment": {
       const [x, y] = el.position;
       const s = sym;
-      const fill = isSafetyGreen(el.equipmentType) ? c.emergencyExit : c.equipment;
       const short = EQUIPMENT_SHORT[el.equipmentType];
+      // Type à préciser : contour seul, pour ne pas crier autant qu'un équipement identifié.
+      const unknown = short === "?";
+      const base = isSafetyGreen(el.equipmentType) ? c.emergencyExit : c.equipment;
+      if (unknown) {
+        // Type à préciser : anneau sans fond (le pictogramme de la photo reste visible
+        // dessous, c'est lui qu'il faut reconnaître) et petit « ? » en haut à droite.
+        // Sélectionné : anneau jaune épais, impossible à manquer.
+        return (
+          <g className={cls} transform={`translate(${x} ${y}) rotate(${-viewRotationDeg})`}>
+            {selected && (
+              <circle r={s * 0.95} fill="none" stroke="#ffd400" strokeWidth={s * 0.16} />
+            )}
+            <circle
+              r={s * 0.6}
+              fill="rgba(255,255,255,0.001)"
+              stroke={selected ? "#0a3438" : "#5b7c80"}
+              strokeWidth={s * 0.07}
+              strokeDasharray={`${s * 0.16} ${s * 0.1}`}
+            />
+            <g transform={`translate(${s * 0.5} ${-s * 0.5})`}>
+              <circle r={s * 0.24} fill="#ffffff" stroke="#5b7c80" strokeWidth={s * 0.05} />
+              <text
+                fontSize={s * 0.3}
+                fill="#3d5a5e"
+                fontWeight={700}
+                textAnchor="middle"
+                dominantBaseline="central"
+              >
+                ?
+              </text>
+            </g>
+          </g>
+        );
+      }
       return (
         <g className={cls} transform={`translate(${x} ${y}) rotate(${-viewRotationDeg})`}>
           <rect
@@ -160,7 +193,7 @@ function ElementViewImpl({
             width={s}
             height={s}
             rx={s * 0.12}
-            fill={fill}
+            fill={base}
             stroke="#fff"
             strokeWidth={s * 0.06}
             strokeDasharray={dash}

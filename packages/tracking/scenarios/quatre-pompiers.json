@@ -1,0 +1,88 @@
+{
+  "id": "quatre-pompiers",
+  "name": "Quatre pompiers, deux binômes",
+  "description": "Binôme A (1 et 2) reconnaît le bureau de direction ; binôme B (3 et 4) fouille la salle de réunion puis passe en cuisine. L'équipier suit son chef d'environ 1,5 s, décalé d'environ 0,5 m. À jouer avec environ 5 % de paquets perdus.",
+  "durationS": 90,
+  "defaults": { "packetLoss": 0.05 },
+  "devices": [
+    {
+      "deviceId": "1",
+      "label": "Binôme A — chef",
+      "startS": 0,
+      "path": [
+        [0, 0],
+        [0, 11],
+        [-1.5, 11],
+        [-5, 11],
+        [-5, 12.5],
+        [-9, 12.5]
+      ]
+    },
+    {
+      "deviceId": "2",
+      "label": "Binôme A — équipier",
+      "startS": 1.5,
+      "path": [
+        [0, 0],
+        [0.5, 0.6],
+        [0.5, 10.5],
+        [-1.5, 11],
+        [-5, 11.5],
+        [-5.5, 12],
+        [-5.5, 13],
+        [-9, 13]
+      ]
+    },
+    {
+      "deviceId": "3",
+      "label": "Binôme B — chef",
+      "startS": 4,
+      "path": [
+        [0, 0],
+        [0, 4],
+        [-1.5, 4],
+        [-5, 4],
+        [-5, 6.5],
+        [-7.5, 6.5],
+        [-5, 6.5],
+        [-5, 4],
+        [-1.5, 4],
+        [0, 3],
+        [0, 2],
+        [1.5, 2],
+        [5, 2],
+        [5, 3],
+        [8, 3]
+      ],
+      "pauses": [{ "atS": 21.5, "durationS": 8 }]
+    },
+    {
+      "deviceId": "4",
+      "label": "Binôme B — équipier",
+      "startS": 5.5,
+      "path": [
+        [0, 0],
+        [-0.5, 0.6],
+        [-0.5, 3.6],
+        [-1.5, 4],
+        [-5, 4.5],
+        [-5.5, 5],
+        [-5.5, 6.5],
+        [-8, 7],
+        [-5.5, 6.5],
+        [-5.5, 5],
+        [-5, 4.5],
+        [-1.5, 4],
+        [-0.5, 3.4],
+        [-0.5, 2.5],
+        [0, 2],
+        [1.5, 2],
+        [5, 1.5],
+        [5.5, 2],
+        [5.5, 2.5],
+        [8, 2.5]
+      ],
+      "pauses": [{ "atS": 22, "durationS": 9 }]
+    }
+  ]
+}

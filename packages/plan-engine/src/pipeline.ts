@@ -10,9 +10,12 @@ import {
 } from "@reperage/plan-schema";
 import type { CV } from "./cv/opencv";
 import { detectColorElements } from "./steps/colors";
-import { detectCorners, downscale, rectify } from "./steps/geometry";
+import { detectDoors } from "./steps/doors";
+import { downscale, rectify } from "./steps/geometry";
+import { detectDrawingCorners } from "./steps/zone";
 import { preprocess } from "./steps/preprocess";
 import { detectWalls } from "./steps/walls";
+import { leaderLines } from "./steps/wall-clean";
 import { StepTimer } from "./timing";
 import {
   DEFAULT_ANALYZE,
@@ -33,13 +36,34 @@ export function analyze(
   const timer = new StepTimer();
   const elements: PlanElement[] = [];
   if (opts.walls) {
-    elements.push(
-      ...timer.measure("walls", () => detectWalls(cv, img, { minLength: opts.minWallLength })),
-    );
+    const wallOpts = { minLength: opts.minWallLength };
+    const walls = timer.measure("walls", () => detectWalls(cv, img, wallOpts));
+    elements.push(...walls);
+    if (opts.doors) {
+      elements.push(...timer.measure("doors", () => detectDoors(cv, img, walls, wallOpts)));
+    }
   }
   if (opts.colors) elements.push(...timer.measure("colors", () => detectColorElements(cv, img)));
+  removeLeaderLine(elements, Math.max(img.width, img.height));
   const minConf = opts.minConfidence ?? 0;
   return { elements: elements.filter((e) => e.confidence >= minConf), timings: timer.timings };
+}
+
+/**
+ * Retire le trait qui relie la pastille « Vous êtes ici » au plan : il est pris pour un mur
+ * (trait sombre, long et droit). En place.
+ */
+function removeLeaderLine(elements: PlanElement[], side: number): void {
+  const marker = elements.find((e) => e.kind === "youAreHere");
+  if (!marker || marker.kind !== "youAreHere") return;
+  const walls = elements.flatMap((e, i) =>
+    e.kind === "wall" && e.points.length === 2
+      ? [{ i, a: e.points[0]!, b: e.points[1]!, thickness: e.thickness, confidence: 0 }]
+      : [],
+  );
+  const drop = leaderLines(walls, marker.position, side * 0.04);
+  const idx = new Set([...drop].map((k) => walls[k]!.i));
+  for (let i = elements.length - 1; i >= 0; i--) if (idx.has(i)) elements.splice(i, 1);
 }
 
 /** Décale des éléments (px), ex. pour compenser un recadrage. */
@@ -100,7 +124,7 @@ export function runFullPipeline(
   if (opts.corners) {
     corners = opts.corners;
   } else {
-    const det = timer.measure("corners", () => detectCorners(cv, work.image));
+    const det = timer.measure("corners", () => detectDrawingCorners(cv, work.image));
     corners = det.corners.map(([x, y]) => [x / k, y / k]) as Quad;
     cornerConfidence = det.confidence;
   }

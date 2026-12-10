@@ -10,14 +10,16 @@ import {
 } from "@reperage/plan-engine";
 import { DEFAULT_TOOL_OPTIONS, type ToolId, type ToolOptions } from "../domain/editing";
 import { IDENTITY_VIEW, type View } from "../domain/view";
+import type { EditStep } from "../domain/wizard";
 import type { ImportedSource } from "../services/pipeline";
 
-export type Mode = "edit" | "consult";
+export type Mode = "edit" | "consult" | "track";
 export type Theme = "dark" | "light";
 
 /** Données de travail d'un niveau, en mémoire uniquement. */
 export type LevelWork = {
-  stage: "corners" | "ready";
+  /** « photo » : nouvelle photo demandée alors que le niveau a déjà un plan. */
+  stage: "photo" | "corners" | "ready";
   source?: ImportedSource;
   corners?: Quad;
   cornerConfidence?: number;
@@ -51,6 +53,8 @@ export type Dialog =
 type UiState = {
   theme: Theme;
   mode: Mode;
+  /** Étape du parcours une fois le plan analysé (Vérification, Repères, Prêt). */
+  editStep: EditStep;
   levelId: string | null;
   tool: ToolId;
   toolOptions: ToolOptions;
@@ -66,6 +70,12 @@ type UiState = {
   /** Filtre « à vérifier » : n'afficher que les auto sous ce seuil (null = tout). */
   confidenceFilter: number | null;
   highlightId: string | null;
+  /** Symboles du groupe en cours d'identification (entourés en jaune). */
+  groupIds: string[];
+  /** Identification en cours : groupes passés (« Passer ») ; null hors identification. */
+  identifySkipped: string[] | null;
+  /** Groupes déjà traités (répondus ou passés) depuis « Identifier les symboles ». */
+  identifyDone: number;
   busy: string | null;
   timings: StepTiming[];
   toast: string | null;
@@ -98,6 +108,7 @@ export const emptyWork = (): LevelWork => ({
 export const useUiStore = create<UiState>((set, get) => ({
   theme: initialTheme(),
   mode: "edit",
+  editStep: "review",
   levelId: null,
   tool: "select",
   toolOptions: DEFAULT_TOOL_OPTIONS,
@@ -111,6 +122,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   showVector: true,
   confidenceFilter: null,
   highlightId: null,
+  groupIds: [],
+  identifySkipped: null,
+  identifyDone: 0,
   busy: null,
   timings: [],
   toast: null,

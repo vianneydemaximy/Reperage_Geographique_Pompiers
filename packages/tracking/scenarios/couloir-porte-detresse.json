@@ -1,0 +1,21 @@
+{
+  "id": "couloir-porte-detresse",
+  "name": "Couloir, porte, détresse",
+  "description": "Un pompier entre, remonte le couloir, tourne à droite par la porte de l'open space, avance d'environ 3,5 m, s'arrête puis appuie sur le bouton de détresse environ 5 s plus tard. Critère de fin du cahier des charges §8.4.",
+  "durationS": 60,
+  "devices": [
+    {
+      "deviceId": "1",
+      "label": "Pompier 1",
+      "speedMps": 0.8,
+      "startS": 2,
+      "path": [
+        [0, 0],
+        [0, 10.5],
+        [1.5, 10.5],
+        [5, 10.5]
+      ],
+      "events": [{ "atS": 26.5, "status": "distress" }]
+    }
+  ]
+}

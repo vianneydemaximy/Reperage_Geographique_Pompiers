@@ -6,13 +6,15 @@ import { useGesture } from "@use-gesture/react";
 import { useEffect, useMemo, useRef } from "react";
 import {
   DRAW_ORDER,
+  entranceViewRotation,
   levelExtent,
-  rotationForEntrance,
   type Level,
   type PlanElement,
   type Point,
+  type ReferenceEntrance,
 } from "@reperage/plan-schema";
 import { toolPoint } from "../app/actions";
+import { trackTap } from "../app/tracking";
 import { TOOL_HINTS_FR, hitTest, moveElement } from "../domain/editing";
 import {
   fitView,
@@ -24,8 +26,10 @@ import {
   type View,
 } from "../domain/view";
 import { replaceElement, usePlanStore } from "../store/planStore";
+import { useTrackingStore } from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
 import { ElementView } from "./ElementView";
+import { TrackingLayer } from "./TrackingLayer";
 import { useSize, useStoredImageUrl } from "./hooks";
 
 /** Taille d'un symbole à l'écran (px), indépendante du zoom. */
@@ -35,19 +39,28 @@ type DragMemo = { mode: "pan" } | { mode: "move"; id: string; last: Point } | { 
 
 type PinchMemo = { view: View; d0: number; a0: number; origin: Point };
 
-export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point | undefined }) {
+export function PlanCanvas({
+  level,
+  entrance,
+}: {
+  level: Level;
+  /** Entrée de référence, si elle est sur ce niveau. */
+  entrance?: ReferenceEntrance | undefined;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const size = useSize(ref);
   const ui = useUiStore();
-  const { view, mode, tool, draft, selectedId, layers, confidenceFilter, highlightId } = ui;
+  const entranceLevelId = usePlanStore((s) => s.building?.referenceEntrance?.levelId);
+  const { view, mode, tool, draft, selectedId, layers, confidenceFilter, highlightId, groupIds } =
+    ui;
   const bgUrl = useStoredImageUrl(level.source?.rectifiedImageId);
   const ext = levelExtent(level);
 
   // Recadrage automatique à l'ouverture du niveau ou sur demande.
   useEffect(() => {
     if (size.width === 0) return;
-    const rotation = entrance ? rotationForEntrance(level, entrance) : 0;
+    const rotation = entrance ? entranceViewRotation(level, entrance) : 0;
     useUiStore
       .getState()
       .set({ view: fitView(levelExtent(level), size.width, size.height, rotation) });
@@ -77,7 +90,9 @@ export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point
         if (touches > 1) return { mode: "none" } as DragMemo;
         if (tap) {
           const p = toWorld(xy);
-          if (st.mode === "edit" && st.tool !== "select" && st.tool !== "pan") {
+          if (st.mode === "track") {
+            trackTap(p, tolerance());
+          } else if (st.mode === "edit" && st.tool !== "select" && st.tool !== "pan") {
             toolPoint(p);
           } else {
             const hit = hitTest(level.elements, p, tolerance(), visible);
@@ -179,29 +194,22 @@ export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point
                       el={el}
                       sym={sym}
                       viewRotationDeg={rotDeg}
-                      selected={el.id === selectedId}
+                      selected={el.id === selectedId || groupIds.includes(el.id)}
                       highlighted={el.id === highlightId}
                       emphasizeExits={emphasizeExits}
                     />
                   ))}
               </g>
             ))}
-          {entrance && (
-            <g transform={`translate(${entrance[0]} ${entrance[1]}) rotate(${-rotDeg})`}>
-              <circle r={sym * 0.7} fill="none" stroke="#ffb020" strokeWidth={sym * 0.18} />
-              <text
-                y={sym * 1.5}
-                fontSize={sym * 0.5}
-                textAnchor="middle"
-                fontWeight={800}
-                fill="#b45309"
-                paintOrder="stroke"
-                stroke="#fff"
-                strokeWidth={sym * 0.12}
-              >
-                ENTRÉE SECOURS
-              </text>
-            </g>
+          {entrance && <EntranceMarker entrance={entrance} sym={sym} rotDeg={rotDeg} />}
+          {mode === "track" && <DrawnPaths sym={sym} />}
+          {mode === "track" && (
+            <TrackingLayer
+              levelId={level.id}
+              entranceLevelId={entranceLevelId ?? level.id}
+              sym={sym}
+              rotDeg={rotDeg}
+            />
           )}
           {draft.length > 0 && (
             <g pointerEvents="none">
@@ -228,6 +236,7 @@ export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point
         </g>
       </svg>
       {tool !== "select" && mode === "edit" && <ToolHint />}
+      {mode === "track" && <DrawingHint />}
     </div>
   );
 }
@@ -243,5 +252,97 @@ function ToolHint() {
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * Entrée des secours : cercle orange + flèche de la direction d'entrée
+ * (sens dans lequel le pompier entre ; origine du repère des trajectoires).
+ */
+function EntranceMarker({
+  entrance,
+  sym,
+  rotDeg,
+}: {
+  entrance: ReferenceEntrance;
+  sym: number;
+  rotDeg: number;
+}) {
+  const [x, y] = entrance.position;
+  const h = entrance.heading;
+  const len = sym * 2.6;
+  return (
+    <g pointerEvents="none" data-testid="entrance-marker">
+      {h !== undefined && (
+        <g transform={`translate(${x} ${y}) rotate(${(h * 180) / Math.PI})`}>
+          <line
+            x1={sym * 0.7}
+            y1={0}
+            x2={len}
+            y2={0}
+            stroke="#ffb020"
+            strokeWidth={sym * 0.22}
+            strokeLinecap="round"
+          />
+          <path
+            d={`M${len + sym * 0.5} 0 L${len - sym * 0.2} ${-sym * 0.45} L${len - sym * 0.2} ${sym * 0.45} Z`}
+            fill="#ffb020"
+            stroke="#7c2d12"
+            strokeWidth={sym * 0.06}
+          />
+        </g>
+      )}
+      <g transform={`translate(${x} ${y}) rotate(${-rotDeg})`}>
+        <circle r={sym * 0.7} fill="none" stroke="#ffb020" strokeWidth={sym * 0.18} />
+        <text
+          y={sym * 1.5}
+          fontSize={sym * 0.5}
+          textAnchor="middle"
+          fontWeight={800}
+          fill="#b45309"
+          paintOrder="stroke"
+          stroke="#fff"
+          strokeWidth={sym * 0.12}
+        >
+          ENTRÉE SECOURS
+        </text>
+      </g>
+    </g>
+  );
+}
+
+function DrawingHint() {
+  const { drawing, drawnPaths } = useTrackingStore();
+  if (!drawing) return null;
+  const n = drawnPaths.length;
+  return (
+    <div className="hint" role="status">
+      Parcours du pompier {n} : touchez le plan point par point depuis l'entrée.
+    </div>
+  );
+}
+
+/** Parcours de simulation tracés au doigt (pointillés numérotés). */
+function DrawnPaths({ sym }: { sym: number }) {
+  const paths = useTrackingStore((s) => s.drawnPaths);
+  return (
+    <g pointerEvents="none" data-testid="drawn-paths">
+      {paths.map((path, i) =>
+        path.length === 0 ? null : (
+          <g key={i}>
+            <polyline
+              points={path.map(([x, y]) => `${x},${y}`).join(" ")}
+              fill="none"
+              stroke="#7c3aed"
+              strokeWidth={sym * 0.12}
+              strokeDasharray={`${sym * 0.4} ${sym * 0.25}`}
+            />
+            {path.map(([x, y], k) => (
+              <circle key={k} cx={x} cy={y} r={sym * 0.2} fill="#7c3aed" />
+            ))}
+          </g>
+        ),
+      )}
+    </g>
   );
 }

@@ -8,10 +8,12 @@
  *    longueur L : supprime texte, mobilier fin et pictogrammes.
  * 4. Chaque composante restante devient un segment (axe central + épaisseur).
  * 5. Les traits obliques longs sont récupérés par HoughLinesP (confiance plus faible).
+ * 6. Nettoyage : texte barré, hachures, mobilier écartés (`wall-clean.ts`).
  */
 import { createAutoElement, type PlanElement, type Point } from "@reperage/plan-schema";
-import { matFromRaster, withMats, type CV } from "../cv/opencv";
+import { matFromRaster, withMats, type CV, type Mat } from "../cv/opencv";
 import type { RasterImage } from "../types";
+import { cleanWalls, type BinaryMask } from "./wall-clean";
 
 export type WallDetectionOptions = {
   /** Longueur minimale d'un mur en px (défaut : 2 % du plus grand côté). */
@@ -20,6 +22,8 @@ export type WallDetectionOptions = {
   maxThickness?: number;
   /** Seuil de saturation au-delà duquel un pixel est considéré coloré. */
   colorSaturation?: number;
+  /** Nettoyage des faux murs (texte, hachures, mobilier) : actif par défaut. */
+  clean?: boolean;
 };
 
 type Segment = { a: Point; b: Point; thickness: number; confidence: number };
@@ -29,31 +33,27 @@ export function detectWalls(
   img: RasterImage,
   opts: WallDetectionOptions = {},
 ): PlanElement[] {
-  const side = Math.max(img.width, img.height);
-  const L = Math.max(12, Math.round(opts.minLength ?? side * 0.02));
-  const maxThick = Math.max(4, opts.maxThickness ?? side * 0.015);
-  const satThr = opts.colorSaturation ?? 70;
+  const { kept } = detectWallCandidates(cv, img, opts);
+  return kept.map((s) =>
+    createAutoElement({ kind: "wall", points: [s.a, s.b], thickness: s.thickness }, s.confidence),
+  );
+}
 
+/**
+ * Murs candidats (fusionnés), puis nettoyés (`wall-clean.ts`) : renvoie les murs gardés et
+ * les rejets avec leur raison (diagnostic, `scripts/walls-diag.ts`).
+ */
+export function detectWallCandidates(
+  cv: CV,
+  img: RasterImage,
+  opts: WallDetectionOptions = {},
+): ReturnType<typeof cleanWalls> {
+  const { side, L, maxThick, satThr } = wallParams(img, opts);
+
+  let mask: BinaryMask = { width: 0, height: 0, data: new Uint8Array() };
   const segments = withMats((t) => {
-    const rgba = t(matFromRaster(cv, img));
-    const rgb = t(new cv.Mat());
-    cv.cvtColor(rgba, rgb, cv.COLOR_RGBA2RGB);
-    const gray = t(new cv.Mat());
-    cv.cvtColor(rgb, gray, cv.COLOR_RGB2GRAY);
-    const hsv = t(new cv.Mat());
-    cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
-
-    // Blanchir les pixels colorés.
-    const g = gray.data as Uint8Array;
-    const h = hsv.data as Uint8Array;
-    for (let p = 0, q = 0; p < g.length; p++, q += 3) {
-      if (h[q + 1]! > satThr && h[q + 2]! > 60) g[p] = 255;
-    }
-
-    const bin = t(new cv.Mat());
-    const otsu = cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY_INV | cv.THRESH_OTSU);
-    if (otsu > 170) cv.threshold(gray, bin, 170, 255, cv.THRESH_BINARY_INV);
-    removeSmallComponents(cv, t, bin, Math.round(L * 2.5));
+    const bin = binarizeWalls(cv, t, img, { minLength: L, colorSaturation: satThr });
+    mask = { width: bin.cols, height: bin.rows, data: new Uint8Array(bin.data as Uint8Array) };
 
     const out: Segment[] = [];
     for (const dir of ["h", "v"] as const) {
@@ -73,9 +73,57 @@ export function detectWalls(
     return out;
   });
 
-  return mergeCollinear(segments, Math.max(3, L / 4)).map((s) =>
-    createAutoElement({ kind: "wall", points: [s.a, s.b], thickness: s.thickness }, s.confidence),
-  );
+  const merged = mergeCollinear(segments, Math.max(3, L / 4));
+  return opts.clean === false
+    ? { kept: merged, rejected: [] }
+    : cleanWalls(merged, mask, { minLength: L });
+}
+
+/**
+ * Binarisation commune aux murs et aux portes : pixels colorés blanchis,
+ * Otsu plafonné (traits sombres = 255), petites composantes effacées.
+ * Le Mat renvoyé est suivi par `t` (libéré par l'appelant via withMats).
+ */
+export function binarizeWalls(
+  cv: CV,
+  t: <M>(m: M) => M,
+  img: RasterImage,
+  opts: { minLength: number; colorSaturation: number },
+): Mat {
+  const rgba = t(matFromRaster(cv, img));
+  const rgb = t(new cv.Mat());
+  cv.cvtColor(rgba, rgb, cv.COLOR_RGBA2RGB);
+  const gray = t(new cv.Mat());
+  cv.cvtColor(rgb, gray, cv.COLOR_RGB2GRAY);
+  const hsv = t(new cv.Mat());
+  cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
+
+  // Blanchir les pixels colorés.
+  const g = gray.data as Uint8Array;
+  const h = hsv.data as Uint8Array;
+  for (let p = 0, q = 0; p < g.length; p++, q += 3) {
+    if (h[q + 1]! > opts.colorSaturation && h[q + 2]! > 60) g[p] = 255;
+  }
+
+  const bin = t(new cv.Mat());
+  const otsu = cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY_INV | cv.THRESH_OTSU);
+  if (otsu > 170) cv.threshold(gray, bin, 170, 255, cv.THRESH_BINARY_INV);
+  removeSmallComponents(cv, t, bin, Math.round(opts.minLength * 2.5));
+  return bin;
+}
+
+/** Paramètres effectifs de la détection des murs pour une image donnée. */
+export function wallParams(
+  img: { width: number; height: number },
+  opts: WallDetectionOptions = {},
+): { side: number; L: number; maxThick: number; satThr: number } {
+  const side = Math.max(img.width, img.height);
+  return {
+    side,
+    L: Math.max(12, Math.round(opts.minLength ?? side * 0.02)),
+    maxThick: Math.max(4, opts.maxThickness ?? side * 0.015),
+    satThr: opts.colorSaturation ?? 70,
+  };
 }
 
 /**

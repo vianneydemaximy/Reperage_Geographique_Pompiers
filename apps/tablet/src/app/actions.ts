@@ -12,20 +12,36 @@ import {
   buildingToGeoJSON,
   createBuilding,
   createLevel,
+  defaultEntranceHeading,
   elementAnchor,
+  entranceViewRotation,
   findLevel,
   guessLevelOrder,
   levelExtent,
   levelToSvg,
+  normalizeAngle,
   parseBuildingJson,
-  rotationForEntrance,
+  syncReferenceEntrance,
   type Building,
   type Level,
   type PlanElement,
+  type EquipmentType,
   type Point,
 } from "@reperage/plan-schema";
-import { buildElement, calibrateLevel, confirm, type ToolId } from "../domain/editing";
+import {
+  applyDoorScaleEstimate,
+  buildElement,
+  calibrateBuildingLevel,
+  confirm,
+  estimateScaleFromDoors,
+  replaceRescaledLevel,
+  rescaleElementsBetween,
+  STANDARD_DOOR_WIDTH,
+  type ToolId,
+  nextVersionNumber,
+} from "../domain/editing";
 import { centerOn, fitView } from "../domain/view";
+import { groupUnidentified, type WizardStep } from "../domain/wizard";
 import * as store from "../services/db";
 import { downloadBlob, slugify } from "../services/download";
 import * as pipeline from "../services/pipeline";
@@ -85,6 +101,7 @@ export function openBuilding(b: Building): void {
   ui().set({
     levelId: b.levels[0]?.id ?? null,
     mode: b.metadata.status === "validated" ? "consult" : "edit",
+    editStep: "review",
     selectedId: null,
     draft: [],
     tool: "select",
@@ -142,6 +159,7 @@ export function deleteLevel(levelId: string): void {
 export function selectLevel(levelId: string): void {
   ui().set({
     levelId,
+    editStep: "review",
     selectedId: null,
     draft: [],
     highlightId: null,
@@ -154,10 +172,11 @@ export function selectLevel(levelId: string): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Importe un fichier sur le niveau courant. `auto` = enchaîne tout le
- * pipeline avec les coins détectés (chemin le plus rapide vers un premier plan).
+ * Importe un fichier sur le niveau courant et s'arrête au cadrage : l'utilisateur voit
+ * toujours le cadre détecté avant l'analyse (étape « Cadrage », une seule touche si c'est
+ * bon). `auto` = enchaîne directement l'analyse (scripts, tests de performance).
  */
-export async function importFile(file: File, auto = true): Promise<void> {
+export async function importFile(file: File, auto = false): Promise<void> {
   const levelId = ui().levelId;
   if (!levelId) return;
   try {
@@ -226,7 +245,131 @@ export function resetCornersToImage(levelId: string): void {
 
 export function cancelCorners(levelId: string): void {
   const level = currentLevel();
-  ui().setWork(levelId, { stage: level?.source ? "ready" : "corners" });
+  ui().setWork(levelId, { stage: level?.source ? "ready" : "photo" });
+}
+
+/** Étape « Photo » sur un niveau qui a déjà un plan : reprendre une photo. */
+export function retakePhoto(levelId: string): void {
+  ui().setWork(levelId, { stage: "photo" });
+}
+
+/** Revient au plan déjà analysé sans changer de photo. */
+export function cancelRetake(levelId: string): void {
+  ui().setWork(levelId, { stage: "ready" });
+}
+
+/**
+ * Navigation dans le parcours (indicateur d'étapes). On ne revient qu'à une étape déjà
+ * atteinte ; changer d'étape repose l'outil sur « Sélection » pour un écran prévisible.
+ */
+export async function goToStep(step: WizardStep): Promise<void> {
+  const level = currentLevel();
+  if (!level) return;
+  ui().set({
+    tool: "select",
+    draft: [],
+    selectedId: null,
+    highlightId: null,
+    groupIds: [],
+    identifySkipped: null,
+  });
+  if (step === "photo") return retakePhoto(level.id);
+  if (step === "frame") return editCorners();
+  if (ui().work[level.id]?.stage !== "ready") ui().setWork(level.id, { stage: "ready" });
+  // Chaque étape commence avec le plan entier à l'écran.
+  ui().set({ editStep: step, fitRequest: ui().fitRequest + 1 });
+}
+
+/**
+ * Vue centrée sur un point et assez zoomée pour lire un pictogramme : au moins 2,5 fois
+ * la vue « plan entier » (sans dézoomer si l'utilisateur est déjà plus près).
+ */
+function focusView(level: Level, p: Point, w: number, h: number) {
+  const v = ui().view;
+  const fit = fitView(levelExtent(level), w, h, v.rotation);
+  const target = Math.max(v.scale, fit.scale * 2.5);
+  return centerOn({ ...v, scale: target }, p, w, h);
+}
+
+/** Vue qui montre tous les symboles d'un groupe (zoomée sur un symbole seul). */
+function groupView(level: Level, ids: string[], w: number, h: number) {
+  const pts = level.elements.filter((e) => ids.includes(e.id)).map(elementAnchor);
+  if (pts.length <= 1) return focusView(level, pts[0] ?? [0, 0], w, h);
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const v = fitView(
+    { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },
+    w,
+    h,
+    ui().view.rotation,
+    90,
+  );
+  const close = focusView(level, pts[0]!, w, h);
+  return v.scale > close.scale ? close : v;
+}
+
+/** Affiche le prochain groupe à identifier, ou termine l'identification. */
+function showNextGroup(w: number, h: number): void {
+  const level = currentLevel();
+  const skipped = ui().identifySkipped;
+  if (!level || skipped === null) return;
+  const groups = groupUnidentified(level, ui().work[level.id]?.rectified);
+  const g = groups.find((ids) => ids.some((id) => !skipped.includes(id)));
+  if (!g) return stopIdentify();
+  // Pour reconnaître un pictogramme, il faut voir la photo : on la rend bien visible.
+  ui().set({
+    selectedId: g[0]!,
+    groupIds: g,
+    tool: "select",
+    view: groupView(level, g, w, h),
+    showBackground: true,
+    backgroundOpacity: Math.max(ui().backgroundOpacity, 0.85),
+  });
+}
+
+/** « Identifier les symboles » : une question par groupe de symboles identiques. */
+export function startIdentify(w: number, h: number): void {
+  ui().set({ identifySkipped: [], identifyDone: 0 });
+  showNextGroup(w, h);
+}
+
+export function stopIdentify(): void {
+  ui().set({
+    identifySkipped: null,
+    groupIds: [],
+    selectedId: null,
+    fitRequest: ui().fitRequest + 1,
+  });
+}
+
+/**
+ * Réponse à « Quel est ce symbole ? » pour tout le groupe affiché : un type d'équipement
+ * (confirmé) ou `null` pour « ce n'est pas un symbole » (supprimés). Puis groupe suivant.
+ */
+export function answerGroup(type: EquipmentType | null, w: number, h: number): void {
+  const level = currentLevel();
+  const ids = ui().groupIds;
+  if (!level || ids.length === 0) return;
+  if (type === null) plan().commit(removeElements(level.id, ids));
+  else
+    plan().commit(
+      updateLevel(level.id, (l) => ({
+        ...l,
+        elements: l.elements.map((e) =>
+          ids.includes(e.id) && e.kind === "equipment" ? confirm({ ...e, equipmentType: type }) : e,
+        ),
+      })),
+    );
+  ui().set({ groupIds: [], identifyDone: ui().identifyDone + 1 });
+  showNextGroup(w, h);
+}
+
+export function skipGroup(w: number, h: number): void {
+  ui().set({
+    identifySkipped: [...(ui().identifySkipped ?? []), ...ui().groupIds],
+    identifyDone: ui().identifyDone + 1,
+  });
+  showNextGroup(w, h);
 }
 
 /** Redresse + prétraite + analyse, affiche le plan, puis lance l'OCR. */
@@ -255,6 +398,8 @@ export async function applyCorners(
       timings: [...ui().timings, ...res.timings, { step: "Total photo → plan", ms: total }],
       fitRequest: ui().fitRequest + 1,
       tool: "select",
+      editStep: "review",
+      selectedId: null,
     });
     ui().notify(
       `Premier plan affiché en ${(total / 1000).toFixed(1)} s — lecture du texte en cours…`,
@@ -296,11 +441,33 @@ export async function runOcr(levelId: string): Promise<void> {
   if (!image) return;
   ui().setWork(levelId, { ocr: "running" });
   try {
-    const level0 = findLevel(plan().building!, levelId)!;
+    const startedOn = plan().building!;
+    const level0 = findLevel(startedOn, levelId)!;
     const res = await pipeline.runOcr(image, level0.scale.metersPerPixel);
+    const now = plan().building;
+    // Plan fermé ou validé entre-temps : ne pas le modifier en douce.
+    if (
+      !now ||
+      now.id !== startedOn.id ||
+      (now.metadata.status === "validated" &&
+        now.metadata.validatedAt !== startedOn.metadata.validatedAt)
+    ) {
+      ui().setWork(levelId, { ocr: "idle" });
+      if (now?.id === startedOn.id)
+        ui().notify(
+          "Texte lu après la validation : non appliqué (« Relire le texte » en mode Modifier).",
+        );
+      return;
+    }
     plan().commit(
       updateLevel(levelId, (l) => {
-        const next = pipeline.applyOcr(l, res.labels);
+        // L'échelle a pu changer pendant l'OCR (étalonnage juste après l'import).
+        const labels = rescaleElementsBetween(
+          res.labels,
+          level0.scale.metersPerPixel,
+          l.scale.metersPerPixel,
+        );
+        const next = pipeline.applyOcr(l, labels);
         // Libellé du niveau lu sur le plan, si l'utilisateur ne l'a pas changé.
         const isDefault = /^(RDC|Niveau \d+)$/.test(l.label);
         return res.levelLabel && isDefault
@@ -328,20 +495,26 @@ export function toolPoint(p: Point): void {
   const { tool, draft, toolOptions } = ui();
   const level = currentLevel();
   if (!level) return;
-  const points = [...draft, p];
   const needed =
-    { door: 2, calibrate: 2 }[tool as "door" | "calibrate"] ?? (isFreeTool(tool) ? Infinity : 1);
+    { door: 2, calibrate: 2, doorScale: 2 }[tool as "door" | "calibrate" | "doorScale"] ??
+    (isFreeTool(tool) ? Infinity : 1);
+  // Après une saisie annulée, le brouillon est complet : on repart de ce toucher.
+  const points = draft.length >= needed ? [p] : [...draft, p];
   if (points.length < needed) {
     ui().set({ draft: points });
     return;
   }
-  if (tool === "calibrate") {
+  if (tool === "calibrate" || tool === "doorScale") {
     ui().set({ draft: points });
-    askCalibration(level, points[0]!, points[1]!);
+    askCalibration(level, points[0]!, points[1]!, tool === "doorScale");
     return;
   }
   if (tool === "entrance") {
     setEntranceAt(level, p);
+    return;
+  }
+  if (tool === "entranceHeading") {
+    pointEntranceHeading(p);
     return;
   }
   if (tool === "label") {
@@ -436,29 +609,64 @@ export function focusNextToReview(queue: PlanElement[], w: number, h: number): v
   });
 }
 
-function askCalibration(level: Level, a: Point, b: Point): void {
+/**
+ * Demande la distance réelle entre les deux points touchés. Échelle « par
+ * porte » (EF-P5) : distance pré-remplie à 0,90 m (modifiable), méthode
+ * `doorWidth`, incertitude ±10 % au moins.
+ */
+function askCalibration(level: Level, a: Point, b: Point, door = false): void {
+  // Points en pixels de l'image redressée : indépendants d'un changement d'échelle.
+  const mpp = level.scale.metersPerPixel;
+  const aPx: Point = [a[0] / mpp, a[1] / mpp];
+  const bPx: Point = [b[0] / mpp, b[1] / mpp];
   ui().set({
     dialog: {
       kind: "prompt",
-      title: "Étalonnage de l'échelle",
-      label: "Distance réelle entre les deux points (mètres)",
+      title: door ? "Échelle par porte" : "Étalonnage de l'échelle",
+      label: door
+        ? "Largeur de la porte touchée (mètres ; porte standard : 0,90)"
+        : "Distance réelle entre les deux points (mètres)",
+      initial: door ? formatMeters(STANDARD_DOOR_WIDTH) : undefined,
       inputMode: "decimal",
       onSubmit: (v) => {
         const d = Number(v.replace(",", "."));
-        if (!Number.isFinite(d) || d <= 0) return ui().notify("Distance invalide.");
+        if (!Number.isFinite(d) || d <= 0) {
+          ui().set({ draft: [] });
+          return ui().notify("Distance invalide.");
+        }
         try {
-          plan().commit(updateLevel(level.id, (l) => calibrateLevel(l, a, b, d)));
-          ui().set({ draft: [], tool: "select", fitRequest: ui().fitRequest + 1 });
-          const s = currentLevel()!.scale;
-          ui().notify(
-            `Échelle : ${(s.metersPerPixel * 100).toFixed(2)} cm/px (±${Math.round(s.uncertainty * 100)} %)`,
-          );
+          // Recalcul sur le niveau À JOUR (l'OCR a pu le modifier pendant la saisie).
+          plan().commit((bld) => calibrateBuildingLevel(bld, level.id, aPx, bPx, d, door));
+          announceScale();
         } catch (e) {
+          ui().set({ draft: [] });
           fail(e, "Étalonnage");
         }
       },
     },
   });
+}
+
+const formatMeters = (m: number) => m.toFixed(2).replace(".", ",");
+
+/** Après un changement d'échelle : recadrage et annonce de la nouvelle échelle. */
+function announceScale(): void {
+  ui().set({ draft: [], tool: "select", fitRequest: ui().fitRequest + 1 });
+  const s = currentLevel()?.scale;
+  if (s)
+    ui().notify(
+      `Échelle : ${(s.metersPerPixel * 100).toFixed(2)} cm/px (±${Math.round(s.uncertainty * 100)} %)`,
+    );
+}
+
+/** Échelle estimée par la médiane des largeurs des portes du niveau (supposées de 90 cm). */
+export function applyDoorScaleFromDetections(): void {
+  const level = currentLevel();
+  if (!level) return;
+  const est = estimateScaleFromDoors(level);
+  if (!est) return ui().notify("Aucune porte détectée : utilisez « Échelle par porte ».");
+  plan().commit((b) => replaceRescaledLevel(b, applyDoorScaleEstimate(level, est)));
+  announceScale();
 }
 
 function setEntranceAt(level: Level, p: Point): void {
@@ -469,27 +677,56 @@ function setEntranceAt(level: Level, p: Point): void {
   const ext = levelExtent(level);
   const tol = Math.max(ext.maxX - ext.minX, ext.maxY - ext.minY) * 0.04;
   const target = nearest && nearest.d < tol ? nearest.e : null;
+  const position = target ? elementAnchor(target) : p;
   plan().commit((b) => ({
     ...b,
     referenceEntrance: {
       levelId: level.id,
       ...(target ? { elementId: target.id } : {}),
-      position: target ? elementAnchor(target) : p,
+      position,
+      heading: defaultEntranceHeading(level, position, target ?? undefined),
     },
   }));
-  ui().set({ draft: [], tool: "select" });
-  orientToEntrance();
-  ui().notify("Entrée de référence enregistrée : le plan est orienté avec l'entrée en bas.");
+  // Recadrage par le canevas (sa taille réelle) : direction d'entrée vers le haut.
+  ui().set({ draft: [], tool: "select", fitRequest: ui().fitRequest + 1 });
+  ui().notify(
+    "Entrée enregistrée, flèche vers l'intérieur : vérifiez la direction d'entrée (orange).",
+  );
 }
 
-/** Oriente la vue avec l'entrée de référence en bas de l'écran. */
+/** Tourne la direction d'entrée de `delta` radians (boutons ⟲ / ⟳ / demi-tour). */
+export function rotateEntranceHeading(delta: number): void {
+  const e = plan().building?.referenceEntrance;
+  if (!e) return;
+  const level = plan().building && findLevel(plan().building!, e.levelId);
+  const current = e.heading ?? (level ? defaultEntranceHeading(level, e.position) : 0);
+  // La vue ne bouge pas : c'est la flèche qui tourne (⌂ ré-oriente la vue ensuite).
+  plan().commit((b) => ({
+    ...b,
+    referenceEntrance: { ...e, heading: normalizeAngle(current + delta) },
+  }));
+}
+
+/** Direction d'entrée = de l'entrée vers le point touché. */
+function pointEntranceHeading(p: Point): void {
+  const b0 = plan().building;
+  // Position à jour si la porte désignée a été déplacée.
+  const e = b0 && syncReferenceEntrance(b0).referenceEntrance;
+  ui().set({ draft: [], tool: "select" });
+  if (!e) return ui().notify("Désignez d'abord l'entrée des secours.");
+  if (Math.hypot(p[0] - e.position[0], p[1] - e.position[1]) < 1e-6) return;
+  const heading = Math.atan2(p[1] - e.position[1], p[0] - e.position[0]);
+  plan().commit((b) => ({ ...b, referenceEntrance: { ...e, heading } }));
+}
+
+/** Oriente la vue avec la direction d'entrée vers le haut (entrée en bas de l'écran). */
 export function orientToEntrance(w = window.innerWidth, h = window.innerHeight - 160): void {
   const b = plan().building;
   const level = currentLevel();
   if (!b || !level) return;
   const entrance = b.referenceEntrance;
   const rotation =
-    entrance && entrance.levelId === level.id ? rotationForEntrance(level, entrance.position) : 0;
+    entrance && entrance.levelId === level.id ? entranceViewRotation(level, entrance) : 0;
   ui().set({ view: fitView(levelExtent(level), w, h, rotation) });
 }
 
@@ -498,14 +735,26 @@ export function orientToEntrance(w = window.innerWidth, h = window.innerHeight -
 // ---------------------------------------------------------------------------
 
 export async function validatePlan(): Promise<void> {
-  const b = plan().building;
-  if (!b) return;
+  const current = plan().building;
+  if (!current) return;
+  // Lecture du texte en cours : elle modifierait le plan après sa validation.
+  if (Object.values(ui().work).some((w) => w?.ocr === "running"))
+    return ui().notify("Lecture du texte en cours : validez dans quelques secondes.");
+  // L'entrée suit sa porte/issue si celle-ci a été déplacée depuis.
+  const b = syncReferenceEntrance(current);
   const now = new Date().toISOString();
+  // Numéro strictement croissant, même après une restauration ou un « annuler » : une version
+  // enregistrée n'est jamais écrasée (le journal du suivi s'y réfère).
+  const existing = await store.listVersions(b.id);
+  const version = nextVersionNumber(
+    b.metadata.version,
+    existing.map((v) => v.version),
+  );
   const validated: Building = {
     ...b,
     metadata: {
       ...b.metadata,
-      version: b.metadata.version + 1,
+      version,
       status: "validated",
       validatedAt: now,
       updatedAt: now,
@@ -521,12 +770,12 @@ export async function validatePlan(): Promise<void> {
 }
 
 export function enterEditMode(): void {
-  ui().set({ mode: "edit", highlightId: null });
+  ui().set({ mode: "edit", editStep: "review", highlightId: null });
 }
 
 export async function restoreVersion(data: Building): Promise<void> {
   plan().commit(() => ({ ...data, metadata: { ...data.metadata } }));
-  ui().set({ dialog: null, mode: "edit", fitRequest: ui().fitRequest + 1 });
+  ui().set({ dialog: null, mode: "edit", editStep: "review", fitRequest: ui().fitRequest + 1 });
   ui().notify(`Version ${data.metadata.version} restaurée comme brouillon.`);
 }
 
@@ -535,8 +784,9 @@ export async function restoreVersion(data: Building): Promise<void> {
 // ---------------------------------------------------------------------------
 
 export function exportJson(): void {
-  const b = plan().building;
-  if (!b) return;
+  const current = plan().building;
+  if (!current) return;
+  const b = syncReferenceEntrance(current);
   downloadBlob(
     new Blob([JSON.stringify(b, null, 2)], { type: "application/json" }),
     `${slugify(b.name)}.plan.json`,
@@ -562,6 +812,18 @@ export function exportAnnotation(): void {
     new Blob([JSON.stringify(single, null, 2)], { type: "application/json" }),
     `${stem}.json`,
   );
+}
+
+/** Image redressée du niveau (celle que décrivent les coordonnées en pixels du JSON). */
+export async function exportRectifiedImage(): Promise<void> {
+  const b = plan().building;
+  const level = currentLevel();
+  const id = level?.source?.rectifiedImageId;
+  if (!b || !level || !id) return;
+  const blob = await store.getImage(id);
+  if (!blob) return ui().notify("Image redressée introuvable sur cet appareil.");
+  const ext = blob.type === "image/png" ? "png" : "jpg";
+  downloadBlob(blob, `${slugify(b.name)}-${slugify(level.label)}-redresse.${ext}`);
 }
 
 export function exportSvg(): void {

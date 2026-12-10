@@ -18,3 +18,10 @@ __pycache__/
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+# Claude Code (worktrees, réglages locaux)
+.claude/worktrees/
+.claude/settings.local.json
+test-results/
+playwright-report/
+data/predictions-ece/
+data/predictions-ece-annotated/

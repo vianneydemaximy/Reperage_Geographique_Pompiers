@@ -46,6 +46,7 @@ export const STEP_LABELS_FR: Record<string, string> = {
   crop: "Recadrage",
   masks: "Masquage",
   walls: "Détection des murs",
+  doors: "Détection des portes",
   colors: "Détection couleurs (issues, matériel)",
   ocr: "Lecture du texte (OCR)",
   "ocr-init": "Chargement de l'OCR",

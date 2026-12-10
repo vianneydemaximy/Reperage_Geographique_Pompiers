@@ -3,10 +3,13 @@
  * prédictions dans data/predictions/<nom>.json (format lu par ml/eval).
  *
  * Usage : pnpm engine:run [--dir plans] [--out data/predictions] [--ocr]
+ *         [--auto-corners] [--clean]
  * Si une annotation data/annotations/<nom>.json existe, ses coins et sa
- * taille redressée sont réutilisés pour que les espaces pixel coïncident.
+ * taille redressée sont réutilisés pour que les espaces pixel coïncident, sauf avec
+ * --auto-corners (mesure T-01 : temps complet et coins trouvés sans correction).
+ * --clean vide d'abord le dossier de sortie (pas de prédiction d'une photo retirée).
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateBuilding, type Level } from "@reperage/plan-schema";
@@ -49,6 +52,8 @@ async function main() {
   const dir = resolve(ROOT, arg("dir", "plans"));
   const out = resolve(ROOT, arg("out", "data/predictions"));
   const withOcr = process.argv.includes("--ocr");
+  const autoCorners = process.argv.includes("--auto-corners");
+  if (process.argv.includes("--clean")) rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const t0 = performance.now();
   const { cv } = await loadOpenCv();
@@ -63,7 +68,7 @@ async function main() {
     const img = await decodeWithSharp(join(dir, f));
     const decodeMs = Math.round((performance.now() - tDecode) * 10) / 10;
 
-    const ann = findAnnotationLevel(stem);
+    const ann = autoCorners ? null : findAnnotationLevel(stem);
     const corners = ann?.source?.corners as Quad | undefined;
     const maxSide = ann?.source
       ? Math.max(ann.source.rectifiedWidth, ann.source.rectifiedHeight)
@@ -105,9 +110,11 @@ async function main() {
     };
     writeFileSync(join(out, `${stem}.json`), JSON.stringify(prediction, null, 1));
     const count = (k: string) => elements.filter((e) => e.kind === k).length;
+    const stepMs = (step: string) => timings.find((t) => t.step === step)?.ms ?? 0;
     console.log(
-      `${f.padEnd(60)} ${String(totalMs).padStart(8)} ms  murs=${count("wall")} issues=${count("emergencyExit")} ` +
-        `chemins=${count("evacuationRoute")} équip.=${count("equipment")} ici=${count("youAreHere")} textes=${count("label")}`,
+      `${f.padEnd(60)} ${String(totalMs).padStart(8)} ms  murs=${count("wall")} portes=${count("door")} issues=${count("emergencyExit")} ` +
+        `chemins=${count("evacuationRoute")} équip.=${count("equipment")} ici=${count("youAreHere")} textes=${count("label")}` +
+        `  [murs ${stepMs("walls")} ms, portes ${stepMs("doors")} ms]`,
     );
   }
 }

@@ -6,3 +6,5 @@ pnpm-lock.yaml
 apps/tablet/public/vendor/
 ml/.venv/
 *.schema.v*.json
+ml/eval/reports/
+.claude/

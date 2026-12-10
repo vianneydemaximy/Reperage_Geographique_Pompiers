@@ -21,13 +21,25 @@ async function main() {
   const body = DRAW_ORDER.flatMap((k) =>
     res.elements.filter((e) => e.kind === k).map((e) => elementToSvg(e, symbol)),
   ).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><g opacity="0.75">${body}</g></svg>`;
+  // Portes : cercle numéroté par-dessus (le trait seul est peu visible sous les murs).
+  const doors = res.elements.flatMap((e) => (e.kind === "door" ? [e] : []));
+  const marks = doors
+    .map((d, i) => {
+      const [x, y] = d.position;
+      const r = d.width / 2 + symbol / 2;
+      return (
+        `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#d946ef" stroke-width="${symbol / 4}"/>` +
+        `<text x="${x + r + 2}" y="${y - r}" font-family="Arial" font-size="${symbol * 1.4}" fill="#d946ef">${i + 1}</text>`
+      );
+    })
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><g opacity="0.75">${body}</g>${marks}</svg>`;
   await sharp(Buffer.from(res.rectified.data), { raw: { width, height, channels: 4 } })
     .composite([{ input: Buffer.from(svg) }])
     .png()
     .toFile(out);
   console.log(
-    `${out} (${res.elements.length} éléments, ${res.totalMs} ms, coins conf. ${res.cornerConfidence.toFixed(2)})`,
+    `${out} (${res.elements.length} éléments dont ${doors.length} portes, ${res.totalMs} ms, coins conf. ${res.cornerConfidence.toFixed(2)})`,
   );
 }
 

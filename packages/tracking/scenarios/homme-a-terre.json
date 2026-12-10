@@ -1,0 +1,24 @@
+{
+  "id": "homme-a-terre",
+  "name": "Homme à terre",
+  "description": "Un pompier entre dans la cuisine et s'immobilise. Pré-alarme 20 s après l'arrêt, puis statut « immobile » (homme à terre) 30 s après l'arrêt (cahier des charges EF-D3, EF-D4).",
+  "durationS": 60,
+  "devices": [
+    {
+      "deviceId": "1",
+      "label": "Pompier 1",
+      "startS": 0,
+      "path": [
+        [0, 0],
+        [0, 2],
+        [1.5, 2],
+        [5, 2],
+        [6, 1]
+      ],
+      "events": [
+        { "atS": 30.5, "status": "prealarm" },
+        { "atS": 40.5, "status": "immobile" }
+      ]
+    }
+  ]
+}

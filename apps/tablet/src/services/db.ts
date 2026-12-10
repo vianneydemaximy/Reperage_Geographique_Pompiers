@@ -4,6 +4,7 @@
  */
 import Dexie, { type Table } from "dexie";
 import { validateBuilding, type Building } from "@reperage/plan-schema";
+import type { PositionMessage } from "@reperage/tracking";
 
 export type BuildingRow = { id: string; name: string; updatedAt: string; data: Building };
 export type ImageRow = { id: string; blob: Blob; createdAt: string; kind: "source" | "rectified" };
@@ -15,10 +16,32 @@ export type VersionRow = {
   data: Building;
 };
 
+/** Session de suivi enregistrée (journal RETEX, PRD B6). */
+export type TrackingSessionRow = {
+  id: string;
+  buildingId: string;
+  buildingName: string;
+  buildingVersion: number;
+  sourceKind: "simulator" | "station";
+  /** Scénario ou adresse de la station. */
+  label: string;
+  /** ms (horloge de la tablette). */
+  startedAt: number;
+  endedAt?: number;
+  /** Close à la reprise : l'application a été fermée pendant la réception. */
+  interrupted?: boolean;
+  messageCount: number;
+  /** Acquittements d'alerte par le chef d'agrès. */
+  acks: { at: number; deviceId: string }[];
+};
+export type TrackingMessageRow = { id?: number; sessionId: string; m: PositionMessage };
+
 class PlanDatabase extends Dexie {
   buildings!: Table<BuildingRow, string>;
   images!: Table<ImageRow, string>;
   versions!: Table<VersionRow, string>;
+  trackingSessions!: Table<TrackingSessionRow, string>;
+  trackingMessages!: Table<TrackingMessageRow, number>;
 
   constructor(name = "reperage-plans") {
     super(name);
@@ -26,6 +49,11 @@ class PlanDatabase extends Dexie {
       buildings: "id, updatedAt",
       images: "id",
       versions: "id, buildingId, [buildingId+version]",
+    });
+    // v2 : journal du suivi en direct (B6).
+    this.version(2).stores({
+      trackingSessions: "id, buildingId, startedAt",
+      trackingMessages: "++id, sessionId",
     });
   }
 }
@@ -71,11 +99,18 @@ export async function deleteBuilding(id: string): Promise<void> {
       if (l.source?.rectifiedImageId) imageIds.add(l.source.rectifiedImageId);
     }
   }
-  await db.transaction("rw", db.buildings, db.images, db.versions, async () => {
-    await db.buildings.delete(id);
-    await db.versions.where("buildingId").equals(id).delete();
-    await db.images.bulkDelete([...imageIds]);
-  });
+  const sessions = await db.trackingSessions.where("buildingId").equals(id).primaryKeys();
+  await db.transaction(
+    "rw",
+    [db.buildings, db.images, db.versions, db.trackingSessions, db.trackingMessages],
+    async () => {
+      await db.buildings.delete(id);
+      await db.versions.where("buildingId").equals(id).delete();
+      await db.images.bulkDelete([...imageIds]);
+      await db.trackingSessions.bulkDelete(sessions);
+      await db.trackingMessages.where("sessionId").anyOf(sessions).delete();
+    },
+  );
 }
 
 export async function putImage(id: string, blob: Blob, kind: ImageRow["kind"]): Promise<void> {
@@ -94,6 +129,10 @@ export async function addVersion(b: Building): Promise<void> {
     createdAt: b.metadata.validatedAt ?? new Date().toISOString(),
     data: b,
   });
+}
+
+export async function getVersion(buildingId: string, version: number): Promise<Building | null> {
+  return (await db.versions.get(`${buildingId}@${version}`))?.data ?? null;
 }
 
 export async function listVersions(buildingId: string): Promise<VersionRow[]> {

@@ -30,8 +30,10 @@ export default defineConfig({
   ],
   worker: { format: "es" },
   optimizeDeps: {
-    // OpenCV.js est chargé dans le Web Worker ; inutile de le pré-empaqueter.
-    exclude: ["@techstark/opencv-js"],
+    // OpenCV.js est un module UMD/CommonJS : en développement, Vite doit le
+    // convertir en ESM, sinon `import cvModule from` échoue (« no export named
+    // default »). Le build de production le convertit déjà.
+    include: ["@techstark/opencv-js"],
   },
   build: { target: "es2022", chunkSizeWarningLimit: 12000 },
   server: { port: 5173, host: true },

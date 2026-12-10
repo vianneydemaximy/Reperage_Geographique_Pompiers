@@ -3,7 +3,7 @@
  * Les seuils sont volontairement prudents : ils détectent les régressions
  * grossières, la qualité fine est mesurée par ml/eval.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { analyze, loadOpenCv, runFullPipeline, type RasterImage } from "../src/node";
@@ -43,7 +43,8 @@ describe("pipeline sur image synthétique", () => {
     expect(count("wall")).toBeLessThanOrEqual(8);
     expect(count("emergencyExit")).toBe(1);
     expect(count("equipment")).toBe(1);
-    expect(res.timings.map((t) => t.step)).toEqual(["walls", "colors"]);
+    expect(count("door")).toBe(0);
+    expect(res.timings.map((t) => t.step)).toEqual(["walls", "doors", "colors"]);
   });
 });
 
@@ -58,6 +59,11 @@ describe.skipIf(!existsSync(plan("R.jpg")))("non-régression sur plans/", () => 
     expect(count("equipment")).toBeGreaterThanOrEqual(30);
     expect(count("youAreHere")).toBe(1);
     expect(count("wall")).toBeGreaterThan(100);
+    // Garde-fou contre l'explosion des faux positifs (15 portes mesurées au 4 déc.).
+    expect(count("door")).toBeLessThanOrEqual(30);
+    expect(res.elements.filter((e) => e.kind === "door").every((e) => e.confidence <= 0.6)).toBe(
+      true,
+    );
     expect(res.totalMs).toBeLessThan(10_000);
   }, 60_000);
 
@@ -80,4 +86,22 @@ describe.skipIf(!existsSync(plan("R.jpg")))("non-régression sur plans/", () => 
     expect(tl[0]).toBeGreaterThan(30);
     expect(br[1]).toBeLessThan(img.height - 100);
   }, 60_000);
+});
+
+// Jeu de test de l'école (PRD A4, ADR 0008) : ignoré tant que plans-ece/ ne contient pas de photo.
+const eceDir = fileURLToPath(new URL("../../../plans-ece/", import.meta.url));
+const ecePhotos = existsSync(eceDir)
+  ? readdirSync(eceDir).filter((f) => /^ece-.*\.(jpe?g|png|webp)$/i.test(f))
+  : [];
+
+describe.skipIf(ecePhotos.length === 0)("jeu de test ECE (T-01, ENF-2)", () => {
+  it.each(ecePhotos)(
+    "%s : premier plan en moins de 10 s",
+    async (f) => {
+      const res = runFullPipeline(cv, await decodeWithSharp(`${eceDir}${f}`));
+      expect(res.totalMs).toBeLessThan(10_000);
+      expect(res.elements.length).toBeGreaterThan(0);
+    },
+    60_000,
+  );
 });

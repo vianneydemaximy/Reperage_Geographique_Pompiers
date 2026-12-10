@@ -17,10 +17,16 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "engine:run": "pnpm --filter @reperage/plan-engine run-plans",
-    "eval": "pnpm engine:run && cd ml && uv run python -m eval.evaluate"
+    "eval": "pnpm engine:run && cd ml && uv run python -m eval.evaluate",
+    "e2e": "pnpm --filter @reperage/tablet build && pnpm --filter @reperage/tablet e2e",
+    "engine:run:ece": "pnpm --filter @reperage/plan-engine run-plans --dir plans-ece --out data/predictions-ece --auto-corners --clean",
+    "eval:ece": "pnpm engine:run:ece && cd ml && uv run python -m eval.evaluate --predictions ../data/predictions-ece --out eval/reports/ece",
+    "eval:ece:detection": "pnpm --filter @reperage/plan-engine run-plans --dir plans-ece --out data/predictions-ece-annotated --clean && cd ml && uv run python -m eval.evaluate --predictions ../data/predictions-ece-annotated --out eval/reports/ece-detection",
+    "station:sim": "pnpm --filter @reperage/tracking station-sim"
   },
   "devDependencies": {
     "@eslint/js": "9.35.0",
+    "@playwright/test": "1.65.2",
     "@types/node": "22.18.0",
     "eslint": "9.35.0",
     "eslint-plugin-react-hooks": "5.2.0",

@@ -256,6 +256,43 @@ export function rotationForEntrance(level: Level, entrance: Point): number {
   return normalizeAngle(Math.PI / 2 - current);
 }
 
+/**
+ * Rotation de vue (radians) qui fait pointer la direction d'entrée `heading`
+ * (repère du plan) vers le HAUT de l'écran : le pompier « monte » dans le plan,
+ * l'entrée est en bas.
+ */
+export function rotationForHeading(heading: number): number {
+  return normalizeAngle(-Math.PI / 2 - heading);
+}
+
+/** Rotation de référence d'un niveau : par la direction d'entrée si connue, sinon par sa position. */
+export function entranceViewRotation(
+  level: Level,
+  entrance: { position: Point; heading?: number | undefined },
+): number {
+  return entrance.heading !== undefined
+    ? rotationForHeading(entrance.heading)
+    : rotationForEntrance(level, entrance.position);
+}
+
+/**
+ * Direction d'entrée par défaut (radians, repère du plan) pour une entrée
+ * placée en `p` : vers l'intérieur du niveau (centre de son étendue). Pour une
+ * porte, perpendiculaire à la baie, du côté du centre ; sinon arrondie au
+ * quart de tour le plus proche (les murs d'un plan redressé sont droits).
+ * L'utilisateur l'ajuste ensuite.
+ */
+export function defaultEntranceHeading(level: Level, p: Point, el?: PlanElement): number {
+  const ext = levelExtent(level);
+  const toCenter = Math.atan2((ext.minY + ext.maxY) / 2 - p[1], (ext.minX + ext.maxX) / 2 - p[0]);
+  const candidates =
+    el?.kind === "door"
+      ? [el.angle + Math.PI / 2, el.angle - Math.PI / 2]
+      : [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  const gap = (a: number) => Math.abs(normalizeAngle(a - toCenter));
+  return normalizeAngle(candidates.reduce((best, a) => (gap(a) < gap(best) ? a : best)));
+}
+
 export function normalizeAngle(a: number): number {
   let r = a % (2 * Math.PI);
   if (r <= -Math.PI) r += 2 * Math.PI;
@@ -271,4 +308,22 @@ export function findLevel(b: Building, levelId: string): Level | undefined {
 /** Niveaux triés du plus haut au plus bas (affichage d'un sélecteur d'étage). */
 export function levelsTopDown(b: Building): Level[] {
   return [...b.levels].sort((x, y) => y.order - x.order);
+}
+
+/**
+ * Recale la position de l'entrée de référence sur la porte ou l'issue
+ * désignée si celle-ci a été déplacée, et oublie un élément supprimé
+ * (la position et la direction sont conservées). Renvoie `b` si rien ne change.
+ */
+export function syncReferenceEntrance(b: Building): Building {
+  const e = b.referenceEntrance;
+  if (!e?.elementId) return b;
+  const el = findLevel(b, e.levelId)?.elements.find((x) => x.id === e.elementId);
+  if (!el) {
+    const { elementId: _gone, ...rest } = e;
+    return { ...b, referenceEntrance: rest };
+  }
+  const [x, y] = elementAnchor(el);
+  if (x === e.position[0] && y === e.position[1]) return b;
+  return { ...b, referenceEntrance: { ...e, position: [x, y] } };
 }
