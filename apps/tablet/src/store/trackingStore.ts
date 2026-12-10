@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import type { Point } from "@reperage/plan-schema";
+import type { DataCheck } from "../domain/dataCheck";
 import type { TeamCalibration } from "../domain/beaconFrame";
 import type { MatchState } from "../domain/mapMatching";
 import { EMPTY_TRACKING, type TrackingState } from "../domain/tracking";
@@ -56,6 +57,8 @@ type TrackingStoreState = {
   invalidLines: number;
   lastLineAt: number | null;
   startedAt: number | null;
+  /** « Test de récupération de données » de la source courante ou dernière. */
+  check: DataCheck | null;
   set(p: Partial<TrackingStoreState>): void;
 };
 
@@ -80,5 +83,6 @@ export const useTrackingStore = create<TrackingStoreState>((set) => ({
   invalidLines: 0,
   lastLineAt: null,
   startedAt: null,
+  check: null,
   set: (p) => set(p),
 }));

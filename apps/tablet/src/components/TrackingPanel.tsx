@@ -40,6 +40,7 @@ import {
 import { serialUnavailableReason } from "../services/gateway";
 import { useTrackingStore } from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
+import { DataTestPanel } from "./DataTestPanel";
 import { STATE_COLORS, teamColor } from "./TrackingLayer";
 
 type Stage = { width: number; height: number };
@@ -151,6 +152,8 @@ export function TrackingPanel({ building, stage }: { building: Building; stage: 
           </p>
         )}
       </section>
+
+      <DataTestPanel />
 
       <section>
         <h3>Opération</h3>

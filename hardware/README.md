@@ -51,6 +51,19 @@ apparaissent sur le plan numérisé. Voir `docs/adr/0007-suivi-balises.md`.
 5. Sans matériel : **« Tester avec de fausses données »** (mêmes trames que la passerelle).
 6. Axage une fois pour toutes : `apps/tablet/src/config/tracking.ts`.
 
+## Jour des essais : test de récupération de données
+
+Dans le mode **📡 Suivi**, la partie « Test de récupération de données » coche chaque étape
+(✔ validé, ✖ non validé avec une piste de correction, ⚠ incohérence reçue après validation).
+
+1. Connecter la passerelle, puis appuyer sur son bouton RESET (« # Passerelle prete » doit apparaître).
+2. Allumer un pied, puis sa ceinture. Attendre une vingtaine de secondes sans rien toucher.
+3. Marcher au moins 10 pas.
+4. Appui long de 3 s, puis 1 clic ; double clic ; essai avec relais (facultatifs).
+5. Recommencer avec le second binôme.
+6. Ouvrir « Enregistrements de la passerelle » et télécharger le fichier JSON. Le garder
+   (par exemple dans `data/recordings/`) pour corriger le code.
+
 ## Format des messages
 
 **LoRa** (17 octets) : `magic 0xB5, type (1 = position, 2 = victime), id, seq, ttl, etat, etage, bat, x_dm, y_dm, pas, piedOK`. Envoi toutes les 2 s, et 3 fois pour une alarme ou une victime.

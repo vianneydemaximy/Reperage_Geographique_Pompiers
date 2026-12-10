@@ -18,7 +18,12 @@ export type SourceStatus =
 
 export type LineSource = { stop(): Promise<void> };
 
-type Handlers = { onLine(line: string): void; onStatus(s: SourceStatus): void };
+type Handlers = {
+  /** Texte brut tel que reçu, avant découpage en lignes (enregistrement, test). */
+  onData(chunk: string): void;
+  onLine(line: string): void;
+  onStatus(s: SourceStatus): void;
+};
 
 /** Pourquoi Web Serial n'est pas utilisable ici (null = disponible). */
 export function serialUnavailableReason(): string | null {
@@ -69,6 +74,7 @@ export async function openSerialGateway(h: Handlers): Promise<LineSource> {
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
+          h.onData(value);
           const { lines, rest } = splitLines(buffer, value);
           buffer = rest;
           for (const l of lines) h.onLine(l);
@@ -138,7 +144,10 @@ export function startSimulatedGateway(h: Handlers): LineSource {
     // Onglet en arrière-plan : on plafonne le pas de temps.
     const lines = sim.advance(Math.min(1000, now - last));
     last = now;
-    for (const l of lines) h.onLine(l);
+    for (const l of lines) {
+      h.onData(`${l}\n`);
+      h.onLine(l);
+    }
   }, 100);
   return {
     async stop() {

@@ -92,6 +92,8 @@ export const TRACKING_CONFIG = {
   // ------------------------------------------------------- Passerelle
   /** Débit du port série de la passerelle (passerelle.ino). */
   baudRate: 115200,
+  /** Longueur de pas du firmware (`FOULEE` dans pied.ino), pour le test de données. */
+  footStrideM: 1.3,
 
   // -------------------------------------------------------- Simulation
   /** Période d'émission simulée d'une ceinture (comme `PERIODE_LORA`). */

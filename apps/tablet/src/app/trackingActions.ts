@@ -43,6 +43,7 @@ import {
   type LineSource,
   type SourceStatus,
 } from "../services/gateway";
+import { createCapture, type Capture } from "./capture";
 import { addElement, usePlanStore } from "../store/planStore";
 import { useTrackingStore } from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
@@ -53,6 +54,8 @@ const ui = () => useUiStore.getState();
 const plan = () => usePlanStore.getState();
 
 let source: LineSource | null = null;
+/** Test de données et enregistrement de la source courante. */
+let capture: Capture | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 /** Lignes brutes de la session (export) ; hors store car jamais affichées. */
 let rawLog: { at: number; line: string }[] = [];
@@ -243,6 +246,16 @@ function handleStatus(status: SourceStatus) {
   tk().set({ status });
 }
 
+/** Branche une capture sur les messages d'une source. */
+const handlersFor = (c: Capture) => ({
+  onData: (chunk: string) => c.data(chunk),
+  onLine: handleLine,
+  onStatus: (s: SourceStatus) => {
+    c.status(s);
+    handleStatus(s);
+  },
+});
+
 function tick() {
   const now = Date.now();
   const st = tk();
@@ -284,18 +297,29 @@ function startTicker() {
 
 export async function stopSource(): Promise<void> {
   const s = source;
+  const c = capture;
   source = null;
+  capture = null;
   if (ticker) clearInterval(ticker);
   ticker = null;
   tk().set({ source: "none", status: null, recalTeam: null });
   await s?.stop();
+  await c?.close();
+}
+
+/** « Remettre le test à zéro » (le port reste ouvert). */
+export function resetDataCheck(): void {
+  if (capture) capture.resetCheck();
+  else tk().set({ check: null });
 }
 
 /** Bouton « Tester avec de fausses données ». */
 export async function startSimulation(): Promise<void> {
   await stopSource();
   resetSession();
-  source = startSimulatedGateway({ onLine: handleLine, onStatus: handleStatus });
+  capture = createCapture(false);
+  source = startSimulatedGateway(handlersFor(capture));
+  capture.activate();
   tk().set({ source: "simulation" });
   startTicker();
 }
@@ -307,10 +331,16 @@ export async function connectGateway(): Promise<void> {
     ui().notify(reason);
     return;
   }
+  if (tk().source === "serial") {
+    ui().notify("Passerelle déjà connectée : cliquez « Arrêter » avant de la reconnecter.");
+    return;
+  }
+  const nextCapture = createCapture(true);
   let next: LineSource;
   try {
-    next = await openSerialGateway({ onLine: handleLine, onStatus: handleStatus });
+    next = await openSerialGateway(handlersFor(nextCapture));
   } catch (e) {
+    await nextCapture.close();
     const name = (e as Error).name;
     ui().notify(
       name === "NotFoundError"
@@ -321,10 +351,15 @@ export async function connectGateway(): Promise<void> {
   }
   // La source précédente (ex. simulation) s'arrête seulement si le port est choisi.
   const previous = source;
+  const previousCapture = capture;
   source = null;
+  capture = null;
   await previous?.stop();
+  await previousCapture?.close();
   resetSession();
   source = next;
+  capture = nextCapture;
+  capture.activate();
   tk().set({ source: "serial" });
   startTicker();
 }

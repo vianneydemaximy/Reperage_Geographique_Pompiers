@@ -666,3 +666,59 @@ label.check {
 .trk-gauge-value {
   font-variant-numeric: tabular-nums;
 }
+/* Test de récupération de données */
+.dc-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 15px;
+}
+.dc-steps li {
+  display: flex;
+  gap: 8px;
+}
+.dc-steps li > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dc-steps small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.dc-mark {
+  width: 1.4em;
+  flex: none;
+  text-align: center;
+  font-weight: 700;
+}
+.dc-ok .dc-mark {
+  color: var(--ok);
+}
+.dc-warn .dc-mark {
+  color: #f59e0b;
+}
+.dc-fail .dc-mark {
+  color: var(--danger);
+}
+.dc-pending .dc-mark {
+  color: var(--muted);
+}
+.dc-raw {
+  margin: 6px 0 0;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 12px;
+}
+.dc-recording {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.dc-recording .trk-left {
+  flex: 1;
+}

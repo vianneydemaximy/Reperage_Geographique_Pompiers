@@ -4,6 +4,7 @@
  */
 import Dexie, { type Table } from "dexie";
 import { validateBuilding, type Building } from "@reperage/plan-schema";
+import type { CaptureEntry } from "../domain/dataCheck";
 
 export type BuildingRow = { id: string; name: string; updatedAt: string; data: Building };
 export type ImageRow = { id: string; blob: Blob; createdAt: string; kind: "source" | "rectified" };
@@ -15,10 +16,26 @@ export type VersionRow = {
   data: Building;
 };
 
+/** Enregistrement d'une connexion à la passerelle (voir services/recorder.ts). */
+export type RecordingRow = {
+  id: string;
+  startedAt: number;
+  updatedAt: number;
+  lineCount: number;
+};
+export type RecordingBatchRow = {
+  id: string;
+  recordingId: string;
+  index: number;
+  entries: CaptureEntry[];
+};
+
 class PlanDatabase extends Dexie {
   buildings!: Table<BuildingRow, string>;
   images!: Table<ImageRow, string>;
   versions!: Table<VersionRow, string>;
+  recordings!: Table<RecordingRow, string>;
+  recordingBatches!: Table<RecordingBatchRow, string>;
 
   constructor(name = "reperage-plans") {
     super(name);
@@ -26,6 +43,10 @@ class PlanDatabase extends Dexie {
       buildings: "id, updatedAt",
       images: "id",
       versions: "id, buildingId, [buildingId+version]",
+    });
+    this.version(2).stores({
+      recordings: "id, startedAt",
+      recordingBatches: "id, recordingId",
     });
   }
 }
