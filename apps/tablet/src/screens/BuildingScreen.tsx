@@ -15,6 +15,8 @@ import {
   selectLevel,
   validatePlan,
 } from "../app/actions";
+import { cancelPlacingStart, cancelRecalibration } from "../app/trackingActions";
+import { AlarmBanner } from "../components/AlarmBanner";
 import { ConsultPanel } from "../components/ConsultPanel";
 import { CornerEditor } from "../components/CornerEditor";
 import { TimingsPanel } from "../components/Dialogs";
@@ -22,13 +24,17 @@ import { EditPanel } from "../components/EditPanel";
 import { useElementSize } from "../components/hooks";
 import { ImportPanel } from "../components/ImportPanel";
 import { PlanCanvas } from "../components/PlanCanvas";
+import { TrackingPanel } from "../components/TrackingPanel";
 import { ViewControls } from "../components/ViewControls";
 import { usePlanStore } from "../store/planStore";
+import { useTrackingStore } from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
 
 export function BuildingScreen() {
   const building = usePlanStore((s) => s.building)!;
   const ui = useUiStore();
+  const recalTeam = useTrackingStore((s) => s.recalTeam);
+  const placingStart = useTrackingStore((s) => s.placingStart);
   const [stageRef, stageSize] = useElementSize<HTMLDivElement>();
   const [showTimings, setShowTimings] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
@@ -48,7 +54,11 @@ export function BuildingScreen() {
         e.preventDefault();
         if (e.shiftKey) usePlanStore.getState().redo();
         else usePlanStore.getState().undo();
-      } else if (e.key === "Escape") st.set({ draft: [], tool: "select", selectedId: null });
+      } else if (e.key === "Escape") {
+        st.set({ draft: [], tool: "select", selectedId: null });
+        cancelRecalibration();
+        cancelPlacingStart();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -70,6 +80,16 @@ export function BuildingScreen() {
           height={stageSize.height}
           hasPhoto={Boolean(level.source)}
         />
+        {placingStart && (
+          <div className="hint" role="status">
+            Touchez le plan pour placer le point de départ des binômes (Échap : plus tard)
+          </div>
+        )}
+        {recalTeam && !placingStart && (
+          <div className="hint" role="status">
+            Recalage de {recalTeam} : touchez sa position réelle sur le plan (Échap pour annuler)
+          </div>
+        )}
         {work?.ocr === "running" && (
           <div className="hint" style={{ top: "auto", bottom: 12 }} role="status">
             <div className="spinner" /> Lecture du texte en cours…
@@ -78,6 +98,8 @@ export function BuildingScreen() {
       </div>
       {ui.mode === "edit" ? (
         <EditPanel level={level} stageSize={stageSize} />
+      ) : ui.mode === "track" ? (
+        <TrackingPanel building={building} stage={stageSize} />
       ) : (
         <ConsultPanel building={building} stageSize={stageSize} />
       )}
@@ -111,8 +133,23 @@ export function BuildingScreen() {
           </div>
         </div>
         <span className={`mode-badge ${ui.mode}`}>
-          {ui.mode === "edit" ? "Modifier" : "Consultation"}
+          {ui.mode === "edit" ? "Modifier" : ui.mode === "track" ? "Suivi" : "Consultation"}
         </span>
+        <button
+          className={`btn ${ui.mode === "track" ? "active" : ""}`}
+          onClick={() =>
+            ui.set({
+              mode: ui.mode === "track" ? "consult" : "track",
+              tool: "select",
+              draft: [],
+              selectedId: null,
+            })
+          }
+          disabled={!level?.source}
+          title="Position et état des binômes en temps réel"
+        >
+          📡 Suivi
+        </button>
         {ui.mode === "edit" ? (
           <button
             className="btn primary"
@@ -250,6 +287,7 @@ export function BuildingScreen() {
         )}
       </nav>
 
+      <AlarmBanner stage={stageSize} />
       {stage}
       {showTimings && <TimingsPanel timings={ui.timings} onClose={() => setShowTimings(false)} />}
     </div>

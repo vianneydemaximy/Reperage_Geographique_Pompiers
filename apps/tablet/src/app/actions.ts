@@ -461,7 +461,11 @@ function askCalibration(level: Level, a: Point, b: Point): void {
   });
 }
 
-function setEntranceAt(level: Level, p: Point): void {
+/**
+ * Place l'entrée de secours (point de départ des binômes) au point touché, ou
+ * sur la porte / l'issue la plus proche. Utilisé en mode Modifier et en Suivi.
+ */
+export function setEntranceAt(level: Level, p: Point): void {
   const candidates = level.elements.filter((e) => e.kind === "door" || e.kind === "emergencyExit");
   const nearest = candidates
     .map((e) => ({ e, d: Math.hypot(elementAnchor(e)[0] - p[0], elementAnchor(e)[1] - p[1]) }))
@@ -480,6 +484,14 @@ function setEntranceAt(level: Level, p: Point): void {
   ui().set({ draft: [], tool: "select" });
   orientToEntrance();
   ui().notify("Entrée de référence enregistrée : le plan est orienté avec l'entrée en bas.");
+}
+
+/** Retire l'entrée de secours du plan (annulable avec Ctrl+Z). */
+export function clearEntrance(): void {
+  plan().commit((b) => {
+    const { referenceEntrance: _removed, ...rest } = b;
+    return rest;
+  });
 }
 
 /** Oriente la vue avec l'entrée de référence en bas de l'écran. */

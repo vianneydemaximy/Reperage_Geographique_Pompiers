@@ -1,0 +1,541 @@
+/**
+ * Cas d'usage du suivi des binômes : source de données (passerelle ou
+ * simulation), traitement des trames, actions du chef (engager, recaler,
+ * changer d'étage, acquitter, voir), export de la session.
+ */
+import { createManualElement, type Level, type Point } from "@reperage/plan-schema";
+import { TRACKING_CONFIG } from "../config/tracking";
+import {
+  DEFAULT_CALIBRATION,
+  beaconToPlan,
+  engageAt,
+  planFrameFor,
+  recalibrate,
+  uncertaintyRadius,
+  type PlanFrame,
+} from "../domain/beaconFrame";
+import {
+  levelGeometry,
+  matchStep,
+  mergeOpening,
+  restartTrail,
+  snapUnavailableReason,
+  type LevelGeometry,
+} from "../domain/mapMatching";
+import { parseTelemetryLine } from "../domain/telemetry";
+import {
+  EMPTY_TRACKING,
+  applyMessage,
+  clearTrails,
+  logEvent,
+  resolveLevel,
+  updateStale,
+  type Team,
+  type TrackingEvent,
+} from "../domain/tracking";
+import { centerOn, zoomAt } from "../domain/view";
+import { playSound, unlockSound } from "../services/alarmSound";
+import { downloadBlob, slugify } from "../services/download";
+import {
+  openSerialGateway,
+  serialUnavailableReason,
+  startSimulatedGateway,
+  type LineSource,
+  type SourceStatus,
+} from "../services/gateway";
+import { addElement, usePlanStore } from "../store/planStore";
+import { useTrackingStore } from "../store/trackingStore";
+import { useUiStore } from "../store/uiStore";
+import { clearEntrance, selectLevel, setEntranceAt } from "./actions";
+
+const tk = () => useTrackingStore.getState();
+const ui = () => useUiStore.getState();
+const plan = () => usePlanStore.getState();
+
+let source: LineSource | null = null;
+let ticker: ReturnType<typeof setInterval> | null = null;
+/** Lignes brutes de la session (export) ; hors store car jamais affichées. */
+let rawLog: { at: number; line: string }[] = [];
+const MAX_RAW_LINES = 50_000;
+
+// ---------------------------------------------------------------------------
+// Lecture des trames
+// ---------------------------------------------------------------------------
+
+/** Repère d'un niveau, recalculé seulement si le niveau ou l'entrée change. */
+const frameCache = new WeakMap<Level, { entrance: Point | undefined; frame: PlanFrame }>();
+
+/** Repère d'affichage d'un niveau (entrée de secours, murs de l'entrée, axage de la config). */
+export function frameForLevel(level: Level): PlanFrame {
+  const entrance = plan().building?.referenceEntrance?.position;
+  const hit = frameCache.get(level);
+  if (hit && hit.entrance === entrance) return hit.frame;
+  const frame = planFrameFor(level, entrance, TRACKING_CONFIG);
+  frameCache.set(level, { entrance, frame });
+  return frame;
+}
+
+/** Niveau où se trouve un binôme. */
+export function teamLevelId(team: Team): string | null {
+  return resolveLevel(
+    plan().building,
+    tk().teamLevels[team.id],
+    team.beaconFloor,
+    TRACKING_CONFIG.useBeaconFloor,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Recalage sur les murs
+// ---------------------------------------------------------------------------
+
+/** Géométrie des murs par niveau, recalculée seulement si le niveau change. */
+const geoCache = new WeakMap<Level, LevelGeometry>();
+export function geometryFor(level: Level): LevelGeometry {
+  let g = geoCache.get(level);
+  if (!g) {
+    g = levelGeometry(level, TRACKING_CONFIG);
+    geoCache.set(level, g);
+  }
+  return g;
+}
+
+/** Pourquoi le recalage sur les murs est inactif sur ce niveau (null = actif). */
+export function snapReasonFor(level: Level): string | null {
+  return snapUnavailableReason(level, geometryFor(level), TRACKING_CONFIG);
+}
+
+/** Recalcule la position recalée d'un binôme après une nouvelle mesure. */
+function matchTeam(id: string, now: number) {
+  const st = tk();
+  const team = st.tracking.teams[id];
+  const levelId = team ? teamLevelId(team) : null;
+  const level = plan().building?.levels.find((l) => l.id === levelId);
+  if (!team || !level) return;
+  const { [id]: prev, ...others } = st.matching;
+  if (snapReasonFor(level)) {
+    if (prev) st.set({ matching: others });
+    return;
+  }
+  const cal = calOf(id);
+  const raw = beaconToPlan(team.position, cal, frameForLevel(level));
+  // Le plan ne peut déplacer le point que dans la marge d'erreur des mesures.
+  const budget = Math.max(
+    TRACKING_CONFIG.minSnapBudgetM,
+    uncertaintyRadius(team.distance, cal, TRACKING_CONFIG),
+  );
+  const learned = st.openings.filter((o) => o.levelId === level.id).map((o) => o.position);
+  const { state, opening } = matchStep(
+    prev ?? null,
+    raw,
+    level.id,
+    geometryFor(level),
+    learned,
+    budget,
+    now,
+    TRACKING_CONFIG,
+  );
+  const patch: Partial<ReturnType<typeof tk>> = { matching: { ...st.matching, [id]: state } };
+  if (opening) {
+    const merged = mergeOpening(learned, opening.position, TRACKING_CONFIG.learnedOpeningRadiusM);
+    if (merged.length > learned.length) {
+      patch.openings = [
+        ...st.openings,
+        {
+          id: `o${now}-${id}`,
+          levelId: level.id,
+          position: opening.position,
+          angle: opening.angle,
+          teamId: id,
+          at: now,
+          addedToPlan: false,
+        },
+      ];
+      patch.tracking = logEvent(
+        st.tracking,
+        id,
+        "warn",
+        "Passage à travers un mur du plan : ouverture non prévue (plan à vérifier)",
+        now,
+      );
+      if (st.soundOn) playSound("warn");
+    }
+  }
+  st.set(patch);
+}
+
+/** Oublie le recalage d'un binôme (après un calage manuel ou un changement d'étage). */
+function resetMatching(id: string) {
+  const { [id]: _removed, ...others } = tk().matching;
+  tk().set({ matching: others });
+}
+
+export function toggleWallSnap(): void {
+  tk().set({ wallSnapOn: !tk().wallSnapOn });
+}
+
+/** Ajoute au plan, comme porte, une ouverture détectée par le passage d'un binôme. */
+export function addOpeningToPlan(openingId: string): void {
+  const st = tk();
+  const o = st.openings.find((x) => x.id === openingId);
+  if (!o || o.addedToPlan) return;
+  plan().commit(
+    addElement(
+      o.levelId,
+      createManualElement({
+        kind: "door",
+        position: o.position,
+        width: 0.9,
+        angle: o.angle,
+        swing: "unknown",
+        note: `Passage détecté par le suivi (${o.teamId})`,
+      }),
+    ),
+  );
+  st.set({
+    openings: st.openings.map((x) => (x.id === openingId ? { ...x, addedToPlan: true } : x)),
+  });
+  journal(o.teamId, "Ouverture ajoutée au plan comme porte par le chef");
+  ui().notify("Porte ajoutée au plan (annulable avec Ctrl+Z en mode Modifier).");
+}
+
+function soundFor(events: TrackingEvent[]) {
+  if (!tk().soundOn) return;
+  const levels = new Set(events.map((e) => e.level));
+  if (levels.has("alarm")) playSound("alarm");
+  else if (levels.has("victim")) playSound("victim");
+  else if (levels.has("warn")) playSound("warn");
+}
+
+function handleLine(line: string) {
+  const now = Date.now();
+  if (rawLog.length < MAX_RAW_LINES) rawLog.push({ at: now, line });
+  const msg = parseTelemetryLine(line);
+  const st = tk();
+  if (!msg) {
+    // Les lignes « # … » sont des messages d'information de la passerelle.
+    if (line.trim().startsWith("{")) st.set({ invalidLines: st.invalidLines + 1 });
+    return;
+  }
+  const levelOf = (teamId: string, floor: number) =>
+    resolveLevel(plan().building, tk().teamLevels[teamId], floor, TRACKING_CONFIG.useBeaconFloor);
+  const { state, events } = applyMessage(st.tracking, msg, now, levelOf, TRACKING_CONFIG);
+  st.set({ tracking: state, linesReceived: st.linesReceived + 1, lastLineAt: now, now });
+  if (msg.type === "position") {
+    // Après une réinitialisation, le binôme est considéré au point de départ.
+    const team = state.teams[msg.id];
+    if (tk().autoEngage && team && !tk().calibrations[msg.id])
+      tk().set({
+        calibrations: { ...tk().calibrations, [msg.id]: engageAt(team.position, team.distance) },
+      });
+    matchTeam(msg.id, now);
+  } else {
+    // Victime : on retient la position affichée (recalée) du binôme à cet instant.
+    const victim = state.victims[state.victims.length - 1];
+    const shown = tk().matching[msg.id]?.matched;
+    if (victim && shown)
+      tk().set({ victimPositions: { ...tk().victimPositions, [victim.id]: shown } });
+  }
+  soundFor(events);
+}
+
+function handleStatus(status: SourceStatus) {
+  tk().set({ status });
+}
+
+function tick() {
+  const now = Date.now();
+  const st = tk();
+  const { state, events } = updateStale(st.tracking, now, TRACKING_CONFIG.staleAfterMs);
+  st.set({ now, tracking: state });
+  soundFor(events);
+}
+
+function resetSession() {
+  rawLog = [];
+  tk().set({
+    tracking: EMPTY_TRACKING,
+    calibrations: {},
+    teamLevels: {},
+    acked: {},
+    selectedTeam: null,
+    recalTeam: null,
+    placingStart: false,
+    autoEngage: false,
+    matching: {},
+    openings: [],
+    victimPositions: {},
+    linesReceived: 0,
+    invalidLines: 0,
+    lastLineAt: null,
+    startedAt: Date.now(),
+    now: Date.now(),
+  });
+}
+
+function startTicker() {
+  if (ticker) clearInterval(ticker);
+  ticker = setInterval(tick, 500);
+}
+
+// ---------------------------------------------------------------------------
+// Source de données
+// ---------------------------------------------------------------------------
+
+export async function stopSource(): Promise<void> {
+  const s = source;
+  source = null;
+  if (ticker) clearInterval(ticker);
+  ticker = null;
+  tk().set({ source: "none", status: null, recalTeam: null });
+  await s?.stop();
+}
+
+/** Bouton « Tester avec de fausses données ». */
+export async function startSimulation(): Promise<void> {
+  await stopSource();
+  resetSession();
+  source = startSimulatedGateway({ onLine: handleLine, onStatus: handleStatus });
+  tk().set({ source: "simulation" });
+  startTicker();
+}
+
+/** Bouton « Connecter la passerelle » (doit venir d'un clic : choix du port). */
+export async function connectGateway(): Promise<void> {
+  const reason = serialUnavailableReason();
+  if (reason) {
+    ui().notify(reason);
+    return;
+  }
+  let next: LineSource;
+  try {
+    next = await openSerialGateway({ onLine: handleLine, onStatus: handleStatus });
+  } catch (e) {
+    const name = (e as Error).name;
+    ui().notify(
+      name === "NotFoundError"
+        ? "Aucun port choisi."
+        : `Connexion impossible : ${(e as Error).message}`,
+    );
+    return;
+  }
+  // La source précédente (ex. simulation) s'arrête seulement si le port est choisi.
+  const previous = source;
+  source = null;
+  await previous?.stop();
+  resetSession();
+  source = next;
+  tk().set({ source: "serial" });
+  startTicker();
+}
+
+export function toggleSound(): void {
+  const on = !tk().soundOn;
+  if (on) {
+    unlockSound();
+    playSound("ok");
+  }
+  tk().set({ soundOn: on });
+}
+
+// ---------------------------------------------------------------------------
+// Actions du chef
+// ---------------------------------------------------------------------------
+
+const teamOf = (id: string) => tk().tracking.teams[id];
+const calOf = (id: string) => tk().calibrations[id] ?? DEFAULT_CALIBRATION;
+
+function journal(teamId: string, text: string) {
+  const st = tk();
+  st.set({ tracking: logEvent(st.tracking, teamId, "info", text, Date.now()) });
+}
+
+/** « Engager » : le binôme est à l'entrée de secours, sa position actuelle devient l'origine. */
+export function engageTeam(id: string): void {
+  const team = teamOf(id);
+  if (!team) return;
+  const b = plan().building;
+  const st = tk();
+  const teamLevels = { ...st.teamLevels };
+  if (b?.referenceEntrance) teamLevels[id] = b.referenceEntrance.levelId;
+  st.set({
+    calibrations: {
+      ...st.calibrations,
+      [id]: engageAt(team.position, team.distance, calOf(id).rotationDeg),
+    },
+    teamLevels,
+  });
+  resetMatching(id);
+  journal(id, "Engagé à l'entrée de secours (position remise à zéro)");
+  if (!b?.referenceEntrance)
+    ui().notify("Pas d'entrée de secours sur ce plan : position approximative (centre du niveau).");
+}
+
+/** « Recaler » : le prochain toucher sur le plan donnera la vraie position. */
+export function startRecalibration(id: string): void {
+  tk().set({ recalTeam: id, selectedTeam: id });
+}
+
+export function cancelRecalibration(): void {
+  tk().set({ recalTeam: null });
+}
+
+/** Appelé par le plan quand le chef touche la vraie position du binôme. */
+export function recalibrateAt(p: Point, level: Level): void {
+  const st = tk();
+  const id = st.recalTeam;
+  const team = id ? teamOf(id) : undefined;
+  if (!id || !team) return;
+  const cal = recalibrate(team.position, p, calOf(id), frameForLevel(level), team.distance);
+  st.set({
+    calibrations: { ...st.calibrations, [id]: cal },
+    teamLevels: { ...st.teamLevels, [id]: level.id },
+    recalTeam: null,
+  });
+  resetMatching(id);
+  journal(id, `Recalé par le chef (${level.label})`);
+}
+
+/** Étage choisi à la main par le chef (la balise n'envoie pas encore l'étage). */
+export function setTeamLevel(id: string, levelId: string): void {
+  const st = tk();
+  st.set({ teamLevels: { ...st.teamLevels, [id]: levelId } });
+  resetMatching(id);
+  const label = plan().building?.levels.find((l) => l.id === levelId)?.label ?? levelId;
+  journal(id, `Étage changé par le chef : ${label}`);
+}
+
+/** Jauge d'orientation : fait pivoter le trajet du binôme autour de son départ. */
+export function setTeamRotation(id: string, deg: number): void {
+  const st = tk();
+  const rotationDeg = Math.max(-180, Math.min(180, Math.round(deg)));
+  st.set({ calibrations: { ...st.calibrations, [id]: { ...calOf(id), rotationDeg } } });
+  resetMatching(id);
+}
+
+/** « Réinitialiser le tracé » : efface les trajets, garde tout le reste. */
+export function clearTrace(): void {
+  const st = tk();
+  const now = Date.now();
+  const matching = Object.fromEntries(
+    Object.entries(st.matching).map(([id, m]) => [id, restartTrail(m, now)]),
+  );
+  st.set({ tracking: clearTrails(st.tracking, now), matching });
+  journal("Chef", "Tracé réinitialisé par le chef");
+}
+
+/**
+ * « Réinitialiser l'opération » : efface binômes, trajets, victimes, journal et
+ * ouvertures, retire le point de départ du plan (annulable avec Ctrl+Z) et
+ * attend que le chef en place un nouveau. La source de données reste connectée ;
+ * chaque binôme sera engagé au nouveau départ dès sa première trame.
+ */
+export function resetOperation(): void {
+  resetSession();
+  if (plan().building?.referenceEntrance) clearEntrance();
+  tk().set({ placingStart: true, autoEngage: true });
+  journal("Chef", "Opération réinitialisée : placez le point de départ");
+}
+
+/** Toucher sur le plan pendant le placement du point de départ. */
+export function placeStartAt(p: Point, level: Level): void {
+  setEntranceAt(level, p);
+  // Le repère a changé : on oublie les recalages calculés avec l'ancien.
+  tk().set({ placingStart: false, matching: {} });
+  journal("Chef", `Point de départ placé (${level.label})`);
+}
+
+export function cancelPlacingStart(): void {
+  tk().set({ placingStart: false });
+}
+
+export function acknowledgeAlarm(id: string): void {
+  const team = teamOf(id);
+  if (!team) return;
+  const st = tk();
+  st.set({ acked: { ...st.acked, [id]: team.stateSince } });
+  journal(id, "Alarme acquittée par le chef");
+}
+
+/**
+ * Position affichée d'un binôme (m, repère du plan) et son niveau : recalée
+ * sur les murs si le recalage est actif, sinon mesure brute.
+ */
+export function teamPlanPosition(team: Team): { levelId: string; p: Point } | null {
+  const levelId = teamLevelId(team);
+  const level = plan().building?.levels.find((l) => l.id === levelId);
+  if (!level) return null;
+  const m = tk().matching[team.id];
+  if (tk().wallSnapOn && m && m.levelId === level.id) return { levelId: level.id, p: m.matched };
+  return {
+    levelId: level.id,
+    p: beaconToPlan(team.position, calOf(team.id), frameForLevel(level)),
+  };
+}
+
+/** « Voir » : affiche le niveau du binôme et centre la vue sur lui. */
+export function focusTeam(id: string, stage: { width: number; height: number }): void {
+  const team = teamOf(id);
+  if (!team) return;
+  tk().set({ selectedTeam: id });
+  const where = teamPlanPosition(team);
+  if (where) focusPoint(where.levelId, where.p, stage);
+}
+
+/** Affiche un niveau et centre la vue sur un point (m). */
+export function focusPoint(
+  levelId: string,
+  p: Point,
+  stage: { width: number; height: number },
+): void {
+  const changeLevel = levelId !== ui().levelId;
+  if (changeLevel) selectLevel(levelId);
+  // Après le recadrage éventuel du niveau, centrer et zoomer.
+  setTimeout(
+    () => {
+      const v0 = ui().view;
+      let v = centerOn(v0, p, stage.width, stage.height);
+      if (v.scale < 30) v = zoomAt(v, 30 / v.scale, [stage.width / 2, stage.height / 2]);
+      ui().set({ view: v });
+    },
+    changeLevel ? 60 : 0,
+  );
+}
+
+/** Toucher sur le plan en mode suivi : sélectionne le binôme le plus proche. */
+export function pickTeamAt(p: Point, level: Level, tolerance: number): boolean {
+  let best: { id: string; d: number } | null = null;
+  for (const team of Object.values(tk().tracking.teams)) {
+    const where = teamPlanPosition(team);
+    if (!where || where.levelId !== level.id) continue;
+    const q = where.p;
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d <= tolerance && (!best || d < best.d)) best = { id: team.id, d };
+  }
+  tk().set({ selectedTeam: best?.id ?? null });
+  return best !== null;
+}
+
+/** Export de la session : lignes brutes horodatées + journal + victimes (JSON). */
+export function exportSession(): void {
+  const st = tk();
+  const b = plan().building;
+  const data = {
+    exportedAt: new Date().toISOString(),
+    startedAt: st.startedAt ? new Date(st.startedAt).toISOString() : null,
+    source: st.source,
+    building: b ? { id: b.id, name: b.name } : null,
+    config: TRACKING_CONFIG,
+    calibrations: st.calibrations,
+    teamLevels: st.teamLevels,
+    events: [...st.tracking.events].reverse(),
+    victims: st.tracking.victims,
+    openings: st.openings,
+    lines: rawLog,
+  };
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  downloadBlob(
+    new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+    `suivi-${slugify(b?.name ?? "intervention")}-${stamp}.json`,
+  );
+}

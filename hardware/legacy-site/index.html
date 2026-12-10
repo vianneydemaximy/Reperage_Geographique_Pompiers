@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi des binômes – Poste du chef</title>
+<style>
+  :root{
+    --bg:#0B1016; --panel:#111821; --panel2:#17212C; --line:#1F2A36; --txt:#E5EAF0; --mut:#9AA8B8;
+    --ok:#2DD4BF; --pre:#F59E0B; --al:#F87171; --vic:#3B82F6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  button{font-family:inherit;cursor:pointer;color:inherit}
+  .app{display:flex;flex-direction:column;height:100vh;min-height:620px}
+  header{display:flex;align-items:center;gap:16px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .brand{display:flex;flex-direction:column;gap:2px;min-width:200px}
+  .brand b{font-size:17px;letter-spacing:.5px}
+  .brand span{font-size:12px;color:var(--mut)}
+  .brand [contenteditable]{outline:none;border-bottom:1px dashed #2E3D4D}
+  .chips{display:flex;gap:8px;flex:1;flex-wrap:wrap}
+  .chip{padding:7px 11px;border-radius:8px;background:var(--panel2);font-size:13px;border:1px solid transparent}
+  .chip b{font-size:16px;margin-right:4px}
+  .chip.al{background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.5);color:#FCA5A5}
+  .chip.pre{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45);color:#FCD34D}
+  .chip.vic{background:rgba(59,130,246,.14);border-color:rgba(96,165,250,.45);color:#BFDBFE}
+  .conn{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .status{display:flex;flex-direction:column;align-items:flex-end;font-size:13px}
+  .status small{color:var(--mut);font-size:11px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;background:#64748B}
+  .btn{height:40px;padding:0 14px;border-radius:8px;border:1px solid #2E3D4D;background:var(--panel2);font-size:13px;font-weight:600}
+  .btn:hover{border-color:#4B5B6C}
+  .btn.on{background:#1E3A5F;border-color:#3B82F6}
+  #banners{display:flex;flex-direction:column}
+  .banner{display:flex;align-items:center;gap:14px;padding:10px 18px;background:#7F1D1D;border-bottom:1px solid #B91C1C;flex-wrap:wrap}
+  .banner.pre{background:#713F12;border-color:#B45309}
+  .banner b{font-size:15px}
+  .banner span{font-size:13px;opacity:.9;flex:1}
+  .banner button{height:34px;padding:0 12px;border-radius:6px;font-weight:700;font-size:13px}
+  .banner .see{background:#FEE2E2;color:#7F1D1D;border:0}
+  .banner .ack{background:transparent;border:1px solid #FCA5A5;color:#FEE2E2}
+  @keyframes blink{50%{opacity:.35}} .blink{animation:blink 1s step-end infinite}
+  main{flex:1;min-height:0;display:flex;gap:14px;padding:14px 18px}
+  nav{width:92px;display:flex;flex-direction:column;gap:8px}
+  nav .lbl,aside .lbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
+  .floor{height:62px;border-radius:10px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .floor b{font-size:15px} .floor small{font-size:11px;color:var(--mut)}
+  .floor.sel{border:2px solid var(--txt);background:#1E2A37}
+  .floor.alarm{border-color:var(--al)}
+  section.map{flex:999 1 500px;min-width:0;display:flex;flex-direction:column;background:#0F161E;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:420px}
+  .maphead{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .maphead b{font-size:16px} .maphead span{font-size:12px;color:var(--mut)}
+  #map{flex:1;min-height:0;width:100%;display:block}
+  .legend{display:flex;gap:16px;padding:9px 14px;border-top:1px solid var(--line);font-size:12px;color:#B4C0CC;flex-wrap:wrap}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+  aside{flex:1 1 320px;max-width:360px;display:flex;flex-direction:column;gap:10px;min-height:0;max-height:100%;overflow-y:auto}
+  #teams{display:flex;flex-direction:column;gap:8px}
+  .card{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);text-align:left;width:100%}
+  .card.sel{border:2px solid var(--txt);background:#1E2A37}
+  .row{display:flex;align-items:center;gap:10px}
+  .badge-id{width:32px;height:32px;border-radius:50%;color:#0B1016;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .card .name{font-weight:600;font-size:14px} .card .sub{font-size:12px;color:var(--mut)}
+  .state{font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;margin-left:auto;white-space:nowrap}
+  .meta{display:flex;gap:12px;font-size:12px;color:#B4C0CC;padding-left:42px;flex-wrap:wrap}
+  .meta .warn{color:#FCA5A5}
+  #log{flex:1;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:12px}
+  #log div{display:flex;gap:10px} #log time{color:var(--mut);width:58px;flex-shrink:0;font-variant-numeric:tabular-nums}
+  @keyframes pulse{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.6)}}
+  .pulse{animation:pulse 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+  @media (max-width:900px){.app{height:auto}main{flex-wrap:wrap}section.map{flex-basis:100%}nav{width:100%;flex-direction:row;flex-wrap:wrap}.floor{flex:1;min-width:70px}aside{max-width:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <b>SUIVI DES BINÔMES</b>
+      <span><span contenteditable="true" spellcheck="false" id="adresse">Adresse de l'intervention</span> · depuis <b id="chrono" style="font-size:12px">00:00</b></span>
+    </div>
+    <div class="chips">
+      <div class="chip"><b id="cTeams">0</b>binômes engagés</div>
+      <div class="chip al"><b id="cAl">0</b>alarme / détresse</div>
+      <div class="chip pre"><b id="cPre">0</b>pré-alarme</div>
+      <div class="chip vic"><b id="cVic">0</b>victime(s) signalée(s)</div>
+    </div>
+    <div class="conn">
+      <div class="status"><div><span class="dot" id="connDot"></span><span id="connTxt">Mode simulation</span></div><small id="connSub">Données fictives · 869,525 MHz</small></div>
+      <button class="btn" id="btnSerial" title="Brancher la DFR1195 passerelle en USB, puis cliquer. Chrome ou Edge sur ordinateur.">Connecter la passerelle</button>
+      <button class="btn on" id="btnSim">Simulation : ON</button>
+      <button class="btn" id="btnSound" aria-pressed="false">Son : OFF</button>
+    </div>
+  </header>
+  <div id="banners"></div>
+  <main>
+    <nav id="floors" aria-label="Étages"></nav>
+    <section class="map">
+      <div class="maphead"><b id="floorTitle">1er étage</b><span>Plan reconstruit à partir des trajets des binômes</span><span style="margin-left:auto" id="lastUpd">—</span></div>
+      <svg id="map" role="img" aria-label="Plan de l'étage avec la position des binômes"></svg>
+      <div class="legend">
+        <span><i style="background:var(--ok)"></i>En mouvement</span>
+        <span><i style="background:var(--pre)"></i>Pré-alarme (immobile 20 s)</span>
+        <span><i style="background:var(--al)"></i>Alarme / détresse</span>
+        <span><i style="background:var(--vic);border-radius:3px"></i>Victime signalée</span>
+        <span><i style="background:rgba(148,163,184,.35);width:18px;border-radius:3px"></i>Zone parcourue</span>
+      </div>
+    </section>
+    <aside>
+      <div class="lbl">Binômes engagés</div>
+      <div id="teams"></div>
+      <div class="lbl">Journal</div>
+      <div id="log"></div>
+    </aside>
+  </main>
+</div>
+
+<script>
+// ================== MODELE ==================
+const FLOORS = [{n:2,label:'2e',name:'2e étage'},{n:1,label:'1er',name:'1er étage'},{n:0,label:'RDC',name:'Rez-de-chaussée'},{n:-1,label:'S-sol',name:'Sous-sol'}];
+const ST = {
+  NORMAL:   {label:'En mouvement', color:'#2DD4BF', fg:'#99F6E4', bg:'rgba(45,212,191,.12)'},
+  PREALARME:{label:'Pré-alarme',   color:'#F59E0B', fg:'#FCD34D', bg:'rgba(245,158,11,.14)'},
+  ALARME:   {label:'Alarme',       color:'#F87171', fg:'#FECACA', bg:'rgba(248,113,113,.18)'},
+  DETRESSE: {label:'Détresse',     color:'#F87171', fg:'#FECACA', bg:'rgba(248,113,113,.18)'}
+};
+const TRAILS = ['#60A5FA','#C084FC','#F472B6','#FACC15','#34D399','#FB923C'];
+let teams = {};          // id -> {id,name,role,x,y,etage,etat,bat,rssi,pas,last,trail:[{x,y,etage}],immobileDepuis}
+let victims = [];        // {x,y,etage,by,t}
+let selFloor = 1, selTeam = null, acked = {};
+let t0 = Date.now(), lastMsg = 0, sound = false, simOn = true, serialOn = false;
+
+function teamGet(id){
+  if(!teams[id]){
+    const k = Object.keys(teams).length;
+    teams[id] = {id, name:'Binôme '+id.replace(/\D/g,''), role:'', x:0,y:0,etage:0, etat:'NORMAL', bat:100, rssi:0, pas:0, last:Date.now(), trail:[], color:TRAILS[k%TRAILS.length]};
+    log(id+' · connecté au réseau', '#B4C0CC');
+  }
+  return teams[id];
+}
+
+// Message reçu (de la simulation ou de la passerelle)
+function onMessage(m){
+  if(!m || !m.id) return;
+  m.id = String(m.id).replace(/[^A-Za-z0-9_-]/g,'').slice(0,8); if(!m.id) return;   // données reçues = texte, jamais du code
+  if(m.etat && !ST[m.etat]) delete m.etat;
+  const t = teamGet(m.id);
+  lastMsg = Date.now();
+  if(m.type === 'VICTIME'){
+    victims.push({x:+m.x, y:+m.y, etage:+m.etage, by:m.id, t:hhmm()});
+    log(m.id+' · Victime signalée · '+floorName(+m.etage), '#BFDBFE');
+    beep(2);
+    return;
+  }
+  if(m.role) t.role = m.role;
+  const prevEtat = t.etat, prevEtage = t.etage;
+  if(m.x!==undefined){ t.x=+m.x; t.y=+m.y; }
+  if(m.etage!==undefined) t.etage=+m.etage;
+  if(m.etat) t.etat = m.etat;
+  if(m.bat!==undefined) t.bat=+m.bat;
+  if(m.rssi!==undefined) t.rssi=+m.rssi;
+  if(m.pas!==undefined) t.pas=+m.pas;
+  t.last = Date.now();
+  const lp = t.trail[t.trail.length-1];
+  if(!lp || lp.etage!==t.etage || Math.hypot(lp.x-t.x, lp.y-t.y) > 0.3) t.trail.push({x:t.x,y:t.y,etage:t.etage});
+  if(prevEtage!==t.etage && t.trail.length>1) log(t.id+' · Passage au '+floorName(t.etage), '#B4C0CC');
+  if(prevEtat!==t.etat){
+    if(t.etat==='PREALARME'){ log(t.id+' · Pré-alarme : immobile 20 s · '+floorName(t.etage), '#FCD34D'); beep(1); }
+    else if(t.etat==='ALARME'){ log(t.id+' · ALARME immobilité · '+floorName(t.etage), '#FCA5A5'); acked[t.id]=false; beep(4); }
+    else if(t.etat==='DETRESSE'){ log(t.id+' · DÉTRESSE (bouton) · '+floorName(t.etage), '#FCA5A5'); acked[t.id]=false; beep(4); }
+    else if(t.etat==='NORMAL') log(t.id+' · Retour à la normale', '#99F6E4');
+  }
+}
+
+// ================== AFFICHAGE ==================
+const $ = id => document.getElementById(id);
+const hhmm = () => new Date().toLocaleTimeString('fr-FR');
+const floorName = n => (FLOORS.find(f=>f.n===n)||{name:'Étage '+n}).name;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function log(txt, color){
+  const d = document.createElement('div');
+  d.innerHTML = '<time>'+hhmm()+'</time><span style="color:'+color+'">'+esc(txt)+'</span>';
+  $('log').prepend(d);
+  while($('log').children.length>60) $('log').lastChild.remove();
+}
+
+function render(){
+  const list = Object.values(teams);
+  const alerts = list.filter(t=>t.etat==='ALARME'||t.etat==='DETRESSE');
+  $('cTeams').textContent = list.length;
+  $('cAl').textContent = alerts.length;
+  $('cPre').textContent = list.filter(t=>t.etat==='PREALARME').length;
+  $('cVic').textContent = victims.length;
+  const s = Math.floor((Date.now()-t0)/1000);
+  $('chrono').textContent = String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  $('lastUpd').textContent = lastMsg ? 'Dernier message il y a '+Math.round((Date.now()-lastMsg)/1000)+' s' : 'En attente de messages';
+
+  // bandeaux
+  $('banners').innerHTML = alerts.filter(t=>!acked[t.id]).map(t =>
+    '<div class="banner"><b class="blink">⚠ '+(t.etat==='DETRESSE'?'DÉTRESSE':'ALARME')+' · '+esc(t.name)+' · '+floorName(t.etage)+'</b>'+
+    '<span>'+(t.etat==='DETRESSE'?'Bouton détresse appuyé':'Immobile depuis plus de 30 s')+' · dernière position affichée sur le plan</span>'+
+    '<button class="see" data-see="'+t.id+'">Voir sur le plan</button><button class="ack" data-ack="'+t.id+'">Acquitter</button></div>').join('');
+
+  // étages
+  $('floors').innerHTML = '<div class="lbl">Étages</div>' + FLOORS.map(f=>{
+    const here = list.filter(t=>t.etage===f.n);
+    const al = here.some(t=>t.etat!=='NORMAL');
+    return '<button class="floor'+(f.n===selFloor?' sel':'')+(al?' alarm':'')+'" data-floor="'+f.n+'"><b>'+f.label+'</b><small>'+(here.length? here.length+' binôme'+(here.length>1?'s':''):'vide')+'</small></button>';
+  }).join('');
+  $('floorTitle').textContent = floorName(selFloor);
+
+  // cartes binômes
+  $('teams').innerHTML = list.map(t=>{
+    const st = ST[t.etat]||ST.NORMAL, age = Math.round((Date.now()-t.last)/1000);
+    return '<button class="card'+(t.id===selTeam?' sel':'')+'" data-team="'+t.id+'" style="'+(t.etat!=='NORMAL'&&t.id!==selTeam?'border-color:'+st.color:'')+'">'+
+      '<div class="row"><span class="badge-id" style="background:'+st.color+'">'+t.id+'</span>'+
+      '<div><div class="name">'+esc(t.name)+(t.role?' · '+esc(t.role):'')+'</div><div class="sub">'+floorName(t.etage)+' · '+t.pas+' pas</div></div>'+
+      '<span class="state" style="color:'+st.fg+';background:'+st.bg+'">'+st.label+'</span></div>'+
+      '<div class="meta"><span class="'+(t.bat<20?'warn':'')+'">Batterie '+t.bat+' %</span><span>Signal '+t.rssi+' dBm</span><span class="'+(age>10?'warn':'')+'">Reçu il y a '+age+' s</span></div></button>';
+  }).join('') || '<div class="sub" style="color:var(--mut);font-size:13px">Aucun binôme connecté</div>';
+
+  drawMap(list);
+}
+
+function drawMap(list){
+  // cadrage sur tous les points connus (tous étages) pour garder la même échelle
+  const pts = [];
+  list.forEach(t=>t.trail.forEach(p=>pts.push(p)));
+  victims.forEach(v=>pts.push(v));
+  let minx=-5,maxx=35,miny=-5,maxy=20;
+  if(pts.length){
+    minx=Math.min(...pts.map(p=>p.x))-6; maxx=Math.max(...pts.map(p=>p.x))+6;
+    miny=Math.min(...pts.map(p=>p.y))-6; maxy=Math.max(...pts.map(p=>p.y))+6;
+    if(maxx-minx<30){const c=(maxx+minx)/2;minx=c-15;maxx=c+15;}
+    if(maxy-miny<20){const c=(maxy+miny)/2;miny=c-10;maxy=c+10;}
+  }
+  const W=maxx-minx, H=maxy-miny, k=Math.max(W,H)/60;   // k = taille de base des symboles
+  const svg = $('map');
+  svg.setAttribute('viewBox', minx+' '+(-maxy)+' '+W+' '+H);
+  const P = p => p.x.toFixed(2)+','+(-p.y).toFixed(2);
+  let h = '<defs><pattern id="g1" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#141D27" stroke-width="0.04"/></pattern>'+
+          '<pattern id="g5" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#1C2733" stroke-width="0.08"/></pattern></defs>';
+  h += '<rect x="'+minx+'" y="'+(-maxy)+'" width="'+W+'" height="'+H+'" fill="url(#g1)"/><rect x="'+minx+'" y="'+(-maxy)+'" width="'+W+'" height="'+H+'" fill="url(#g5)"/>';
+  const here = list.filter(t=>t.etage===selFloor);
+  // segments de trajet de cet étage
+  const segs = t => { const out=[]; let cur=[]; t.trail.forEach(p=>{ if(p.etage===selFloor) cur.push(p); else if(cur.length){out.push(cur);cur=[];} }); if(cur.length) out.push(cur); return out; };
+  list.forEach(t=>segs(t).forEach(s=>{ if(s.length>1) h+='<polyline points="'+s.map(P).join(' ')+'" fill="none" stroke="rgba(148,163,184,.16)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>'; }));
+  list.forEach(t=>segs(t).forEach(s=>{ if(s.length>1) h+='<polyline points="'+s.map(P).join(' ')+'" fill="none" stroke="'+t.color+'" stroke-width="'+(0.18*k*2.2).toFixed(2)+'" stroke-dasharray="'+(0.8*k)+' '+(0.6*k)+'" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>'; }));
+  // entrée
+  h += '<g><rect x="-1.2" y="-1.2" width="2.4" height="2.4" rx=".3" fill="#17212C" stroke="#4B5B6C" stroke-width=".1"/><text x="1.8" y=".4" font-size="'+(1.1*k)+'" fill="#9AA8B8">Entrée / escalier</text></g>';
+  // binômes
+  here.forEach(t=>{
+    const st=ST[t.etat]||ST.NORMAL, r=1.1*k, cx=t.x, cy=-t.y;
+    if(t.etat!=='NORMAL') h += '<circle class="pulse" cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+st.color+'" stroke-width="'+(0.2*k)+'"/>';
+    if(t.id===selTeam) h += '<circle cx="'+cx+'" cy="'+cy+'" r="'+(r*1.5)+'" fill="none" stroke="#fff" stroke-width="'+(0.12*k)+'"/>';
+    h += '<g data-team="'+t.id+'" style="cursor:pointer"><circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+st.color+'" stroke="#0B1016" stroke-width="'+(0.2*k)+'"/>'+
+         '<text x="'+cx+'" y="'+(cy+r*0.35)+'" font-size="'+(r*0.9)+'" font-weight="700" fill="#0B1016" text-anchor="middle">'+t.id+'</text>';
+    if(t.etat!=='NORMAL') h += '<text x="'+cx+'" y="'+(cy-r*1.7)+'" font-size="'+(0.95*k)+'" font-weight="700" fill="'+st.fg+'" text-anchor="middle">'+st.label.toUpperCase()+'</text>';
+    h += '</g>';
+  });
+  // victimes
+  victims.filter(v=>v.etage===selFloor).forEach(v0=>{
+    const s=1.6*k, v={...v0, x:v0.x+2.2*k, y:v0.y+1.2*k};   // décalée pour rester visible à côté du binôme
+    h += '<g><rect x="'+(v.x-s/2)+'" y="'+(-v.y-s/2)+'" width="'+s+'" height="'+s+'" rx="'+(s/5)+'" fill="#1D4ED8" stroke="#BFDBFE" stroke-width="'+(0.12*k)+'"/>'+
+         '<text x="'+v.x+'" y="'+(-v.y+s*0.3)+'" font-size="'+(s*0.8)+'" font-weight="700" fill="#fff" text-anchor="middle">V</text>'+
+         '<text x="'+v.x+'" y="'+(-v.y+s*1.3)+'" font-size="'+(0.9*k)+'" fill="#BFDBFE" text-anchor="middle">par '+v.by+' · '+v.t.slice(0,5)+'</text></g>';
+  });
+  // échelle 5 m
+  const sx=maxx-8, sy=-miny-1.5;
+  h += '<line x1="'+sx+'" y1="'+sy+'" x2="'+(sx+5)+'" y2="'+sy+'" stroke="#9AA8B8" stroke-width="'+(0.12*k)+'"/><text x="'+(sx+2.5)+'" y="'+(sy-0.6)+'" font-size="'+(0.9*k)+'" fill="#9AA8B8" text-anchor="middle">5 m</text>';
+  if(!here.length) h += '<text x="'+(minx+W/2)+'" y="'+(-maxy+H/2)+'" font-size="'+(1.4*k)+'" fill="#6B7A8C" text-anchor="middle">Aucun binôme à cet étage</text>';
+  svg.innerHTML = h;
+}
+
+// clics
+document.addEventListener('click', e=>{
+  const f = e.target.closest('[data-floor]'); if(f){ selFloor=+f.dataset.floor; render(); return; }
+  const tm = e.target.closest('[data-team]'); if(tm){ selTeam=tm.dataset.team; selFloor=teams[selTeam].etage; render(); return; }
+  const see = e.target.closest('[data-see]'); if(see){ selTeam=see.dataset.see; selFloor=teams[selTeam].etage; render(); return; }
+  const ack = e.target.closest('[data-ack]'); if(ack){ acked[ack.dataset.ack]=true; log(ack.dataset.ack+' · Alarme acquittée par le chef', '#B4C0CC'); render(); }
+});
+
+// son
+let ac=null;
+function beep(n){
+  if(!sound) return;
+  ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+  for(let i=0;i<n;i++){ const o=ac.createOscillator(), g=ac.createGain(); o.frequency.value=n>2?1300:900; o.connect(g); g.connect(ac.destination);
+    const t=ac.currentTime+i*0.25; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.3,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.18); o.start(t); o.stop(t+0.2); }
+}
+$('btnSound').onclick = ()=>{ sound=!sound; $('btnSound').textContent='Son : '+(sound?'ON':'OFF'); $('btnSound').classList.toggle('on',sound); $('btnSound').setAttribute('aria-pressed',sound); if(sound) beep(1); };
+
+// ================== SIMULATION ==================
+// Trajets en mètres (x vers la droite, y vers le haut), par étage
+const SCEN = [
+  {id:'B1', role:'Attaque',      bat:82, loopTo:2, victimeA:40,
+   route:[[0,0,0],[0,0,1],[0,6,1],[14,6,1],[14,14,1],[24,14,1],[24,6,1],[30,6,1],[24,6,1],[24,14,1],[14,14,1],[14,6,1],[0,6,1]]},
+  {id:'B2', role:'Recherche',    bat:67, loopTo:2, stopA:22, repartA:95,
+   route:[[0,0,0],[0,0,1],[6,0,1],[6,-6,1],[20,-6,1],[20,-2,1],[20,-6,1],[6,-6,1],[6,0,1]]},
+  {id:'B3', role:'Recherche',    bat:54, loopTo:3, detresseA:70,
+   route:[[0,0,0],[0,0,1],[0,0,2],[0,8,2],[10,8,2],[10,16,2],[18,16,2],[10,16,2],[10,8,2],[0,8,2]]},
+  {id:'B4', role:'Alimentation', bat:91, loopTo:1,
+   route:[[0,0,0],[8,0,0],[8,4,0],[2,4,0],[2,0,0],[8,0,0]]}
+];
+let sim = [];
+function simReset(){
+  teams={}; victims=[]; acked={}; $('log').innerHTML=''; t0=Date.now(); lastMsg=0;
+  sim = SCEN.map((s,i)=>({...s, seg:0, u:0, x:s.route[0][0], y:s.route[0][1], etage:s.route[0][2], pas:0, etat:'NORMAL', still:0, start:i*3, done:false}));
+  log('Début de l’intervention (simulation)', '#B4C0CC');
+}
+function simStep(dt){
+  const T=(Date.now()-t0)/1000;
+  sim.forEach(s=>{
+    if(T<s.start) return;
+    let moving = true;
+    if(s.stopA && T>s.stopA && !(s.repartA && T>s.repartA)) moving=false;
+    if(s.detresseA && T>s.detresseA) moving=false;
+    if(s.seg>=s.route.length-1){ s.seg=s.loopTo; s.u=0; }
+    if(moving){
+      const a=s.route[s.seg], b=s.route[s.seg+1];
+      const L = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      if(L<0.01){ s.seg++; s.etage=b[2]; }   // escalier : changement d'étage
+      else{
+        s.u += 1.2*dt/L; if(s.u>=1){ s.u=0; s.seg++; }
+        const p = s.u, a2=s.route[s.seg], b2=s.route[Math.min(s.seg+1,s.route.length-1)];
+        s.x=a2[0]+(b2[0]-a2[0])*p; s.y=a2[1]+(b2[1]-a2[1])*p; s.etage=a2[2];
+        s.pas += 1.2*dt/1.3;
+      }
+      s.still=0;
+      if(s.etat==='PREALARME' || (s.etat==='ALARME' && s.repartA && T>s.repartA)) s.etat='NORMAL';
+    } else {
+      s.still += dt;
+      if(s.detresseA && T>s.detresseA) s.etat='DETRESSE';
+      else if(s.still>30) s.etat='ALARME';
+      else if(s.still>20) s.etat='PREALARME';
+    }
+    if(s.victimeA && !s.vicDone && T>s.victimeA){ s.vicDone=true; onMessage({id:s.id,type:'VICTIME',x:s.x+1.5,y:s.y+1,etage:s.etage}); }
+  });
+}
+function simSend(){   // un message LoRa toutes les 2 s par balise
+  const T=(Date.now()-t0)/1000;
+  sim.forEach(s=>{ if(T<s.start) return;
+    onMessage({id:s.id, role:s.role, x:+s.x.toFixed(2), y:+s.y.toFixed(2), etage:s.etage, etat:s.etat, bat:Math.max(5,Math.round(s.bat-T/60)), rssi:-45-Math.round(Math.hypot(s.x,s.y)*0.9+Math.abs(s.etage)*6+Math.random()*4), pas:Math.round(s.pas)});
+  });
+}
+simReset();
+let lastSend=0, lastT=Date.now();
+setInterval(()=>{
+  const now=Date.now(), dt=(now-lastT)/1000; lastT=now;
+  if(simOn && !serialOn){
+    simStep(dt);
+    if(now-lastSend>2000){ lastSend=now; simSend(); }
+    if((now-t0)/1000>150) simReset();   // la démo recommence toute seule
+  }
+  render();
+}, 250);
+$('btnSim').onclick = ()=>{ simOn=!simOn; $('btnSim').textContent='Simulation : '+(simOn?'ON':'OFF'); $('btnSim').classList.toggle('on',simOn); if(simOn) simReset(); };
+
+// ================== PASSERELLE (Web Serial) ==================
+function setConn(state, sub){
+  $('connDot').style.background = state==='ok' ? '#2DD4BF' : state==='err' ? '#F87171' : '#64748B';
+  $('connTxt').textContent = state==='ok' ? 'Passerelle LoRa connectée' : state==='err' ? 'Passerelle non connectée' : 'Mode simulation';
+  $('connSub').textContent = sub;
+}
+$('btnSerial').onclick = async ()=>{
+  if(!('serial' in navigator)){ setConn('err','Ouvrir la page dans Chrome ou Edge (ordinateur)'); alertBox(); return; }
+  try{
+    const port = await navigator.serial.requestPort();
+    await port.open({baudRate:115200});
+    serialOn = true; simOn=false; $('btnSim').textContent='Simulation : OFF'; $('btnSim').classList.remove('on');
+    teams={}; victims=[]; acked={}; t0=Date.now(); $('log').innerHTML=''; log('Début de l’intervention', '#B4C0CC');
+    setConn('ok','115200 bauds · 869,525 MHz'); log('Passerelle connectée – données réelles', '#99F6E4');
+    const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+    let buf='';
+    while(true){
+      const {value, done} = await reader.read(); if(done) break;
+      buf += value; let i;
+      while((i=buf.indexOf('\n'))>=0){
+        const line = buf.slice(0,i).trim(); buf = buf.slice(i+1);
+        if(line.startsWith('{')){ try{ onMessage(JSON.parse(line)); }catch(e){} }
+      }
+    }
+  }catch(e){ serialOn=false; setConn('err', e && e.message ? e.message.slice(0,60) : 'Connexion annulée'); }
+};
+function alertBox(){ log('La connexion USB demande Chrome ou Edge sur ordinateur, page ouverte directement (pas dans un aperçu).', '#FCD34D'); }
+render();
+</script>
+</body>
+</html>

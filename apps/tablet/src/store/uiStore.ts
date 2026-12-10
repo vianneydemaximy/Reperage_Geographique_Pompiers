@@ -12,7 +12,8 @@ import { DEFAULT_TOOL_OPTIONS, type ToolId, type ToolOptions } from "../domain/e
 import { IDENTITY_VIEW, type View } from "../domain/view";
 import type { ImportedSource } from "../services/pipeline";
 
-export type Mode = "edit" | "consult";
+/** edit = Modifier le plan, consult = Consultation, track = Suivi des binômes. */
+export type Mode = "edit" | "consult" | "track";
 export type Theme = "dark" | "light";
 
 /** Données de travail d'un niveau, en mémoire uniquement. */

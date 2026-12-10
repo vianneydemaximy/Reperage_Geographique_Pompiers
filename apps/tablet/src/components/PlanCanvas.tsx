@@ -13,6 +13,7 @@ import {
   type Point,
 } from "@reperage/plan-schema";
 import { toolPoint } from "../app/actions";
+import { pickTeamAt, placeStartAt, recalibrateAt } from "../app/trackingActions";
 import { TOOL_HINTS_FR, hitTest, moveElement } from "../domain/editing";
 import {
   fitView,
@@ -24,8 +25,10 @@ import {
   type View,
 } from "../domain/view";
 import { replaceElement, usePlanStore } from "../store/planStore";
+import { useTrackingStore } from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
 import { ElementView } from "./ElementView";
+import { TrackingLayer } from "./TrackingLayer";
 import { useSize, useStoredImageUrl } from "./hooks";
 
 /** Taille d'un symbole à l'écran (px), indépendante du zoom. */
@@ -77,8 +80,20 @@ export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point
         if (touches > 1) return { mode: "none" } as DragMemo;
         if (tap) {
           const p = toWorld(xy);
-          if (st.mode === "edit" && st.tool !== "select" && st.tool !== "pan") {
+          const trk = useTrackingStore.getState();
+          if (trk.placingStart) {
+            // Après « Réinitialiser l'opération » : le toucher place le point de départ.
+            placeStartAt(p, level);
+          } else if (trk.recalTeam) {
+            // Recalage en cours : le toucher donne la vraie position du binôme.
+            recalibrateAt(p, level);
+          } else if (st.mode === "edit" && st.tool !== "select" && st.tool !== "pan") {
             toolPoint(p);
+          } else if (
+            Object.keys(trk.tracking.teams).length > 0 &&
+            pickTeamAt(p, level, tolerance() * 1.5)
+          ) {
+            // Toucher un binôme le sélectionne (prioritaire sur les éléments du plan).
           } else {
             const hit = hitTest(level.elements, p, tolerance(), visible);
             st.set({ selectedId: hit?.id ?? null });
@@ -203,6 +218,12 @@ export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point
               </text>
             </g>
           )}
+          <TrackingLayer
+            level={level}
+            sym={sym}
+            rotDeg={rotDeg}
+            showEntryDirection={mode === "track"}
+          />
           {draft.length > 0 && (
             <g pointerEvents="none">
               <polyline

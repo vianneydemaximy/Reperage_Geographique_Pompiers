@@ -30,8 +30,9 @@ export default defineConfig({
   ],
   worker: { format: "es" },
   optimizeDeps: {
-    // OpenCV.js est chargé dans le Web Worker ; inutile de le pré-empaqueter.
-    exclude: ["@techstark/opencv-js"],
+    // OpenCV.js est un module UMD/CommonJS : en dev, il doit être pré-empaqueté
+    // par esbuild pour exposer un export `default` (sinon l'import échoue).
+    include: ["@reperage/plan-engine > @techstark/opencv-js"],
   },
   build: { target: "es2022", chunkSizeWarningLimit: 12000 },
   server: { port: 5173, host: true },
