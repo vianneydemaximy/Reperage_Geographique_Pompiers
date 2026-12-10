@@ -26,6 +26,20 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter @reperage/tablet build
 
+  e2e:
+    name: Bout en bout (Playwright, Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @reperage/tablet exec playwright install --with-deps chromium
+      - run: pnpm e2e
+
   python:
     name: Python (ml/)
     runs-on: ubuntu-latest

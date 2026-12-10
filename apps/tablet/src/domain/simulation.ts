@@ -11,6 +11,10 @@
  * - LoRa : pertes et relais aléatoires ;
  * - passerelle : MÊMES lignes JSON que passerelle.ino (même format printf).
  *
+ * RSSI et SNR à courte distance : calés sur un seul enregistrement de 30 s à
+ * distance non mesurée (docs/essais-materiel.md). La décroissance avec la
+ * distance reste une hypothèse, jamais mesurée.
+ *
  * Le hasard est injecté (`rng`) pour des tests reproductibles.
  */
 import type { Point } from "@reperage/plan-schema";
@@ -24,7 +28,7 @@ const T_ALARM = 10;
 
 type Action = "pause" | "resume" | "victim" | "click" | "longPress" | "footLost" | "footBack";
 
-type Scenario = {
+export type Scenario = {
   id: number;
   /** Départ (s) après le lancement de la simulation. */
   start: number;
@@ -238,8 +242,8 @@ export class GatewaySimulator {
     if (this.lost(important)) return;
     const hops = this.hops();
     const d = Math.hypot(s.pos[0], s.pos[1]);
-    const rssi = Math.round(-48 - d * 2.2 - (hops ? 4 : 0) - this.rng() * 5);
-    const snr = Math.max(-10, Math.round(11 - d * 0.6 - this.rng() * 2));
+    const rssi = Math.round(-42 - d * 2.2 - (hops ? 4 : 0) - this.rng() * 9);
+    const snr = Math.max(-10, Math.round(13 - d * 0.6 - this.rng() * 4));
     const fields = [
       `"id":"B${s.sc.id}"`,
       `"x":${s.foot[0].toFixed(1)}`,

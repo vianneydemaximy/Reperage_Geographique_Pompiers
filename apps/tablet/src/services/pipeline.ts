@@ -1,15 +1,13 @@
 /**
  * Orchestration du traitement d'un niveau côté application :
  * fichier → image source stockée → coins → redressement → prétraitements →
- * détection → conversion en mètres → OCR (en arrière-plan).
+ * détection → conversion en mètres. Les textes du plan ne sont pas lus (ADR 0022).
  *
  * N'utilise que l'API publique de @reperage/plan-engine et les types de
  * @reperage/plan-schema. Toutes les étapes sont chronométrées.
  */
 import {
   DEFAULT_PREPROCESS,
-  findLevelLabel,
-  ocrLinesToLabels,
   pixelsToMeters,
   translateElements,
   type PreprocessOptions,
@@ -22,24 +20,20 @@ import {
   decodeImage,
   getPdfPageCount,
   isPdf,
-  OcrEngine,
   rasterToBlob,
-  rasterToCanvas,
   renderPdfPage,
   setPdfWorkerSrc,
   type PlanEngine,
 } from "@reperage/plan-engine/browser";
 import {
-  attachLabelsToRooms,
   newId,
   type Level,
   type Matrix3,
-  type PlanElement,
   type Point,
   type SourceImage,
 } from "@reperage/plan-schema";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { mergeDetections } from "../domain/editing";
+import { DETECTED_KINDS, mergeDetections } from "../domain/editing";
 import { putImage } from "./db";
 
 setPdfWorkerSrc(pdfWorkerUrl);
@@ -49,23 +43,10 @@ export const WORK_MAX_SIDE = 3000;
 export const RECTIFIED_MAX_SIDE = 2000;
 
 let engine: PlanEngine | null = null;
-let ocr: OcrEngine | null = null;
 
 export function getEngine(): PlanEngine {
   engine ??= createEngine();
   return engine;
-}
-
-function getOcr(): OcrEngine {
-  const base = `${import.meta.env.BASE_URL}vendor/tesseract`;
-  ocr ??= new OcrEngine({
-    langs: "fra+eng",
-    workerPath: `${base}/worker.min.js`,
-    corePath: `${base}/core`,
-    langPath: `${base}/lang`,
-    gzip: true,
-  });
-  return ocr;
 }
 
 /** Préchauffe OpenCV dans le worker dès l'ouverture de l'application. */
@@ -153,6 +134,8 @@ export type ProcessResult = {
   level: Level;
   rectified: RasterImage;
   preprocessed: RasterImage;
+  /** Zone du dessin dans l'image redressée, si isolée. */
+  zone?: [number, number, number, number] | undefined;
   timings: StepTiming[];
 };
 
@@ -182,7 +165,7 @@ export async function processLevel(
   timings.push(...pre.timings);
   const preprocessed = { ...pre.image, data: new Uint8ClampedArray(pre.image.data) };
 
-  onStage?.("Détection des murs, issues et équipements…");
+  onStage?.("Détection des murs, portes, issues et équipements…");
   const analysis = await eng.analyze(pre.image);
   timings.push(...analysis.timings);
 
@@ -221,45 +204,17 @@ export async function processLevel(
   };
   const mpp = level.scale.metersPerPixel;
   const detected = pixelsToMeters(translateElements(analysis.elements, pre.offset), mpp);
-  const merged = mergeDetections({ ...level, source: sourceInfo }, detected, [
-    "wall",
-    "emergencyExit",
-    "evacuationRoute",
-    "equipment",
-    "youAreHere",
-  ]);
-  return { level: merged, rectified, preprocessed, timings };
+  // Les détections « auto » précédentes de ces types sont remplacées (portes comprises :
+  // sinon chaque nouvelle analyse les dupliquerait) ; les éléments confirmés ou manuels restent.
+  const merged = mergeDetections({ ...level, source: sourceInfo }, detected, DETECTED_KINDS);
+  const [dx, dy] = pre.offset;
+  const z = analysis.zone;
+  const zone: ProcessResult["zone"] = z && [z[0] + dx, z[1] + dy, z[2], z[3]];
+  return { level: merged, rectified, preprocessed, zone, timings };
 }
 
 /** Aperçu des prétraitements (avant/après) sans analyse. */
 export async function previewPreprocess(rectified: RasterImage, options: PreprocessOptions) {
   const copy = { ...rectified, data: new Uint8ClampedArray(rectified.data) };
   return getEngine().preprocess(copy, options);
-}
-
-export type OcrOutcome = {
-  labels: PlanElement[];
-  levelLabel: { label: string; order: number } | null;
-  timings: StepTiming[];
-};
-
-/**
- * OCR de l'image redressée (agrandie ×2 si petite) → étiquettes en mètres.
- * Exécuté APRÈS l'affichage du premier plan (objectif < 10 s).
- */
-export async function runOcr(rectified: RasterImage, metersPerPixel: number): Promise<OcrOutcome> {
-  const upscale = Math.max(rectified.width, rectified.height) < 2400 ? 2 : 1;
-  const canvas = rasterToCanvas(rectified, upscale);
-  const res = await getOcr().recognize(canvas);
-  const labelsPx = ocrLinesToLabels(res.lines, { scale: 1 / upscale });
-  return {
-    labels: pixelsToMeters(labelsPx, metersPerPixel),
-    levelLabel: findLevelLabel(res.lines),
-    timings: res.timings,
-  };
-}
-
-/** Intègre les étiquettes OCR au niveau (remplace les anciennes auto) et nomme les pièces. */
-export function applyOcr(level: Level, labels: PlanElement[]): Level {
-  return attachLabelsToRooms(mergeDetections(level, labels, ["label"]));
 }

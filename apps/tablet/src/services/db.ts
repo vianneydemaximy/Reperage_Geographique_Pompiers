@@ -30,7 +30,7 @@ export type RecordingBatchRow = {
   entries: CaptureEntry[];
 };
 
-class PlanDatabase extends Dexie {
+export class PlanDatabase extends Dexie {
   buildings!: Table<BuildingRow, string>;
   images!: Table<ImageRow, string>;
   versions!: Table<VersionRow, string>;
@@ -45,6 +45,12 @@ class PlanDatabase extends Dexie {
       versions: "id, buildingId, [buildingId+version]",
     });
     this.version(2).stores({
+      recordings: "id, startedAt",
+      recordingBatches: "id, recordingId",
+    });
+    // v3 : un navigateur passé par la branche de Paul est déjà en « version 2 » avec
+    // d'autres tables (son journal) ; cette version y crée les nôtres.
+    this.version(3).stores({
       recordings: "id, startedAt",
       recordingBatches: "id, recordingId",
     });

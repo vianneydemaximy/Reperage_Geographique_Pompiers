@@ -6,11 +6,12 @@ import { useGesture } from "@use-gesture/react";
 import { useEffect, useMemo, useRef } from "react";
 import {
   DRAW_ORDER,
+  entranceViewRotation,
   levelExtent,
-  rotationForEntrance,
   type Level,
   type PlanElement,
   type Point,
+  type ReferenceEntrance,
 } from "@reperage/plan-schema";
 import { toolPoint } from "../app/actions";
 import { pickTeamAt, placeStartAt, recalibrateAt } from "../app/trackingActions";
@@ -38,19 +39,27 @@ type DragMemo = { mode: "pan" } | { mode: "move"; id: string; last: Point } | { 
 
 type PinchMemo = { view: View; d0: number; a0: number; origin: Point };
 
-export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point | undefined }) {
+export function PlanCanvas({
+  level,
+  entrance,
+}: {
+  level: Level;
+  /** Entrée de référence, si elle est sur ce niveau. */
+  entrance?: ReferenceEntrance | undefined;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const size = useSize(ref);
   const ui = useUiStore();
-  const { view, mode, tool, draft, selectedId, layers, confidenceFilter, highlightId } = ui;
+  const { view, mode, tool, draft, selectedId, layers, confidenceFilter, highlightId, groupIds } =
+    ui;
   const bgUrl = useStoredImageUrl(level.source?.rectifiedImageId);
   const ext = levelExtent(level);
 
   // Recadrage automatique à l'ouverture du niveau ou sur demande.
   useEffect(() => {
     if (size.width === 0) return;
-    const rotation = entrance ? rotationForEntrance(level, entrance) : 0;
+    const rotation = entrance ? entranceViewRotation(level, entrance) : 0;
     useUiStore
       .getState()
       .set({ view: fitView(levelExtent(level), size.width, size.height, rotation) });
@@ -194,35 +203,19 @@ export function PlanCanvas({ level, entrance }: { level: Level; entrance?: Point
                       el={el}
                       sym={sym}
                       viewRotationDeg={rotDeg}
-                      selected={el.id === selectedId}
+                      selected={el.id === selectedId || groupIds.includes(el.id)}
                       highlighted={el.id === highlightId}
                       emphasizeExits={emphasizeExits}
                     />
                   ))}
               </g>
             ))}
-          {entrance && (
-            <g transform={`translate(${entrance[0]} ${entrance[1]}) rotate(${-rotDeg})`}>
-              <circle r={sym * 0.7} fill="none" stroke="#ffb020" strokeWidth={sym * 0.18} />
-              <text
-                y={sym * 1.5}
-                fontSize={sym * 0.5}
-                textAnchor="middle"
-                fontWeight={800}
-                fill="#b45309"
-                paintOrder="stroke"
-                stroke="#fff"
-                strokeWidth={sym * 0.12}
-              >
-                ENTRÉE SECOURS
-              </text>
-            </g>
-          )}
+          {entrance && <EntranceMarker entrance={entrance} sym={sym} rotDeg={rotDeg} />}
           <TrackingLayer
             level={level}
             sym={sym}
             rotDeg={rotDeg}
-            showEntryDirection={mode === "track"}
+            showEntryDirection={mode === "track" && entrance?.heading === undefined}
           />
           {draft.length > 0 && (
             <g pointerEvents="none">
@@ -264,5 +257,61 @@ function ToolHint() {
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * Entrée des secours : cercle orange + flèche de la direction d'entrée
+ * (sens dans lequel le pompier entre ; origine du repère des trajectoires).
+ */
+function EntranceMarker({
+  entrance,
+  sym,
+  rotDeg,
+}: {
+  entrance: ReferenceEntrance;
+  sym: number;
+  rotDeg: number;
+}) {
+  const [x, y] = entrance.position;
+  const h = entrance.heading;
+  const len = sym * 2.6;
+  return (
+    <g pointerEvents="none" data-testid="entrance-marker">
+      {h !== undefined && (
+        <g transform={`translate(${x} ${y}) rotate(${(h * 180) / Math.PI})`}>
+          <line
+            x1={sym * 0.7}
+            y1={0}
+            x2={len}
+            y2={0}
+            stroke="#ffb020"
+            strokeWidth={sym * 0.22}
+            strokeLinecap="round"
+          />
+          <path
+            d={`M${len + sym * 0.5} 0 L${len - sym * 0.2} ${-sym * 0.45} L${len - sym * 0.2} ${sym * 0.45} Z`}
+            fill="#ffb020"
+            stroke="#7c2d12"
+            strokeWidth={sym * 0.06}
+          />
+        </g>
+      )}
+      <g transform={`translate(${x} ${y}) rotate(${-rotDeg})`}>
+        <circle r={sym * 0.7} fill="none" stroke="#ffb020" strokeWidth={sym * 0.18} />
+        <text
+          y={sym * 1.5}
+          fontSize={sym * 0.5}
+          textAnchor="middle"
+          fontWeight={800}
+          fill="#b45309"
+          paintOrder="stroke"
+          stroke="#fff"
+          strokeWidth={sym * 0.12}
+        >
+          ENTRÉE SECOURS
+        </text>
+      </g>
+    </g>
   );
 }

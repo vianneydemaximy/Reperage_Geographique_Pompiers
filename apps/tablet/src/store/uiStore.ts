@@ -10,6 +10,7 @@ import {
 } from "@reperage/plan-engine";
 import { DEFAULT_TOOL_OPTIONS, type ToolId, type ToolOptions } from "../domain/editing";
 import { IDENTITY_VIEW, type View } from "../domain/view";
+import type { EditStep } from "../domain/wizard";
 import type { ImportedSource } from "../services/pipeline";
 
 /** edit = Modifier le plan, consult = Consultation, track = Suivi des binômes. */
@@ -18,14 +19,16 @@ export type Theme = "dark" | "light";
 
 /** Données de travail d'un niveau, en mémoire uniquement. */
 export type LevelWork = {
-  stage: "corners" | "ready";
+  /** « photo » : nouvelle photo demandée alors que le niveau a déjà un plan. */
+  stage: "photo" | "corners" | "ready";
   source?: ImportedSource;
   corners?: Quad;
   cornerConfidence?: number;
   rectified?: RasterImage;
   preprocessed?: RasterImage;
   preprocess: PreprocessOptions;
-  ocr: "idle" | "running" | "done" | "error";
+  /** Zone du dessin dans l'image redressée [x, y, l, h] ; le reste contient la légende. */
+  zone?: [number, number, number, number] | undefined;
 };
 
 export type Dialog =
@@ -52,6 +55,8 @@ export type Dialog =
 type UiState = {
   theme: Theme;
   mode: Mode;
+  /** Étape du parcours une fois le plan analysé (Vérification, Repères, Prêt). */
+  editStep: EditStep;
   levelId: string | null;
   tool: ToolId;
   toolOptions: ToolOptions;
@@ -67,6 +72,12 @@ type UiState = {
   /** Filtre « à vérifier » : n'afficher que les auto sous ce seuil (null = tout). */
   confidenceFilter: number | null;
   highlightId: string | null;
+  /** Symboles du groupe en cours d'identification (entourés en jaune). */
+  groupIds: string[];
+  /** Identification en cours : groupes passés (« Passer ») ; null hors identification. */
+  identifySkipped: string[] | null;
+  /** Groupes déjà traités (répondus ou passés) depuis « Identifier les symboles ». */
+  identifyDone: number;
   busy: string | null;
   timings: StepTiming[];
   toast: string | null;
@@ -93,12 +104,12 @@ const initialTheme = (): Theme => {
 export const emptyWork = (): LevelWork => ({
   stage: "ready",
   preprocess: DEFAULT_PREPROCESS,
-  ocr: "idle",
 });
 
 export const useUiStore = create<UiState>((set, get) => ({
   theme: initialTheme(),
   mode: "edit",
+  editStep: "review",
   levelId: null,
   tool: "select",
   toolOptions: DEFAULT_TOOL_OPTIONS,
@@ -112,6 +123,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   showVector: true,
   confidenceFilter: null,
   highlightId: null,
+  groupIds: [],
+  identifySkipped: null,
+  identifyDone: 0,
   busy: null,
   timings: [],
   toast: null,

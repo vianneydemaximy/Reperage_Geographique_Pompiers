@@ -8,7 +8,7 @@
  */
 import { TRACKING_CONFIG } from "../config/tracking";
 import { splitLines } from "../domain/telemetry";
-import { GatewaySimulator } from "../domain/simulation";
+import { DEFAULT_SCENARIOS, GatewaySimulator, type Scenario } from "../domain/simulation";
 
 export type SourceStatus =
   | { kind: "connecting"; message: string }
@@ -130,13 +130,21 @@ export async function openSerialGateway(h: Handlers): Promise<LineSource> {
 }
 
 /** Fausse passerelle : mêmes lignes que la vraie, produites en temps réel. */
-export function startSimulatedGateway(h: Handlers): LineSource {
-  const sim = new GatewaySimulator({
-    simPeriodMs: TRACKING_CONFIG.simPeriodMs,
-    simLossRate: TRACKING_CONFIG.simLossRate,
-    simRelayRate: TRACKING_CONFIG.simRelayRate,
-    sendHeading: TRACKING_CONFIG.simSendsHeading,
-  });
+export function startSimulatedGateway(
+  h: Handlers,
+  /** Trajets calculés sur le plan (planWalk.ts) ; par défaut, les trajets écrits à la main. */
+  scenarios: Scenario[] = DEFAULT_SCENARIOS,
+): LineSource {
+  const sim = new GatewaySimulator(
+    {
+      simPeriodMs: TRACKING_CONFIG.simPeriodMs,
+      simLossRate: TRACKING_CONFIG.simLossRate,
+      simRelayRate: TRACKING_CONFIG.simRelayRate,
+      sendHeading: TRACKING_CONFIG.simSendsHeading,
+    },
+    Math.random,
+    scenarios,
+  );
   let last = performance.now();
   h.onStatus({ kind: "connected", message: "Simulation : fausses données (aucun matériel)" });
   const timer = setInterval(() => {

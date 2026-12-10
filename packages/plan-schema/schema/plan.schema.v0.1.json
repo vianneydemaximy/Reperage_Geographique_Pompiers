@@ -31,7 +31,7 @@
           "minLength": 1
         },
         "position": {
-          "description": "Point [x, y] en mètres, repère local du niveau",
+          "description": "Point d'entrée en mètres, repère du niveau",
           "type": "array",
           "prefixItems": [
             {
@@ -41,6 +41,10 @@
               "type": "number"
             }
           ]
+        },
+        "heading": {
+          "description": "Direction d'entrée en radians, repère du plan (0 = +x vers la droite, π/2 = +y vers le bas) : sens dans lequel le pompier entre dans le bâtiment, aligne le cap de la centrale sur le plan",
+          "type": "number"
         }
       },
       "required": [
@@ -804,6 +808,8 @@
                         "electricShutoff",
                         "waterShutoff",
                         "riskRoom",
+                        "fireDoor",
+                        "firefighterAccess",
                         "assemblyPoint",
                         "firstAid",
                         "defibrillator",

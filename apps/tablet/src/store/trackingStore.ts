@@ -9,7 +9,14 @@ import type { DataCheck } from "../domain/dataCheck";
 import type { TeamCalibration } from "../domain/beaconFrame";
 import type { MatchState } from "../domain/mapMatching";
 import { EMPTY_TRACKING, type TrackingState } from "../domain/tracking";
+import type { MatchState as FilterState } from "../domain/particleFilter";
 import type { SourceStatus } from "../services/gateway";
+
+/** Recalage affiché : aucun (mesures brutes), glissement sur les murs, filtre particulaire. */
+export type SnapMode = "off" | "walls" | "particles";
+
+/** Résultat du filtre particulaire, avec la même forme d'affichage que le glissement. */
+export type ParticleMatch = MatchState & { filter: FilterState };
 
 export type SourceKind = "none" | "serial" | "simulation";
 
@@ -44,10 +51,12 @@ type TrackingStoreState = {
   /** Après une réinitialisation : chaque binôme est engagé au départ à sa 1re trame. */
   autoEngage: boolean;
   soundOn: boolean;
-  /** Afficher les positions recalées sur les murs (sinon : mesures brutes). */
-  wallSnapOn: boolean;
+  /** Méthode de recalage affichée ; les deux sont calculées en parallèle. */
+  snapMode: SnapMode;
   /** Recalage sur les murs, par binôme (absent = pas encore de position). */
   matching: Record<string, MatchState>;
+  /** Idem par filtre particulaire. */
+  particles: Record<string, ParticleMatch>;
   openings: DetectedOpening[];
   /** Position recalée de chaque victime au moment du signalement. */
   victimPositions: Record<string, Point>;
@@ -74,8 +83,9 @@ export const useTrackingStore = create<TrackingStoreState>((set) => ({
   placingStart: false,
   autoEngage: false,
   soundOn: false,
-  wallSnapOn: true,
+  snapMode: "walls",
   matching: {},
+  particles: {},
   openings: [],
   victimPositions: {},
   now: Date.now(),
@@ -86,3 +96,13 @@ export const useTrackingStore = create<TrackingStoreState>((set) => ({
   check: null,
   set: (p) => set(p),
 }));
+
+/** Recalage à afficher pour un binôme selon le mode choisi (undefined = mesure brute). */
+export function shownMatch(
+  st: Pick<TrackingStoreState, "snapMode" | "matching" | "particles">,
+  teamId: string,
+): MatchState | undefined {
+  if (st.snapMode === "walls") return st.matching[teamId];
+  if (st.snapMode === "particles") return st.particles[teamId];
+  return undefined;
+}

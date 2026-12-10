@@ -10,6 +10,7 @@ import {
 import { selectLevel } from "../app/actions";
 import { centerOn, zoomAt } from "../domain/view";
 import { useUiStore } from "../store/uiStore";
+import { Icon } from "./Icon";
 
 export function ConsultPanel({
   building,
@@ -78,7 +79,7 @@ export function ConsultPanel({
             ui.set({ highlightId: ui.highlightId === "__exits__" ? null : "__exits__" })
           }
         >
-          🟩 Mettre en évidence ({exits})
+          <Icon name="exit" /> Mettre en évidence ({exits})
         </button>
       </section>
 

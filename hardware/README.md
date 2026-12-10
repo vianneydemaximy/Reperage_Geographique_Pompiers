@@ -42,7 +42,7 @@ PIED (XIAO + BNO055) --ESP-NOW--> CEINTURE (DFR1195) --LoRa maillé 869 MHz--> P
 ## Utilisation
 
 Le poste du chef est l'**app tablette** (`apps/tablet`, mode **📡 Suivi**) : les binômes y
-apparaissent sur le plan numérisé. Voir `docs/adr/0007-suivi-balises.md`.
+apparaissent sur le plan numérisé. Voir `docs/adr/0017-suivi-balises.md`.
 
 1. Allumer chaque pied **à l'entrée de secours, tourné vers l'intérieur**, puis les ceintures (3 bips = ceinture prête).
 2. Brancher la passerelle en USB sur le PC (fermer le moniteur série de l'IDE Arduino, qui bloque le port).

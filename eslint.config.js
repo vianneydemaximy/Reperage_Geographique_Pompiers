@@ -14,6 +14,7 @@ export default tseslint.config(
       "ml/**",
       "data/**",
       "plans/**",
+      ".claude/**",
     ],
   },
   js.configs.recommended,

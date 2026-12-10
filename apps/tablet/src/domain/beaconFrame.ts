@@ -29,8 +29,8 @@ export type PlanFrame = {
   distanceScale: number;
   /** false si le plan n'a pas d'entrée de secours : position approximative. */
   hasEntrance: boolean;
-  /** Origine de la direction d'entrée : config, murs de l'entrée ou centre du plan. */
-  entrySource: "config" | "walls" | "center";
+  /** Origine de la direction d'entrée : réglage du chef, config, murs ou centre du plan. */
+  entrySource: "chief" | "config" | "walls" | "center";
 };
 
 /** Calage propre à un binôme. */
@@ -122,13 +122,18 @@ export function planFrameFor(
     | "entryWallRadiusM"
     | "minWallConfidence"
   >,
+  /** Direction d'entrée réglée dans le plan (rad) : prioritaire sur tout le reste. */
+  chiefHeading?: number,
 ): PlanFrame {
   const ext = levelExtent(level);
   const center: Point = [(ext.minX + ext.maxX) / 2, (ext.minY + ext.maxY) / 2];
   const origin = entrance ?? center;
   let inward = entrance ? Math.atan2(center[1] - entrance[1], center[0] - entrance[0]) : 0;
   let entrySource: PlanFrame["entrySource"] = "center";
-  if (cfg.entryHeadingDeg !== null) {
+  if (entrance && chiefHeading !== undefined) {
+    inward = chiefHeading;
+    entrySource = "chief";
+  } else if (cfg.entryHeadingDeg !== null) {
     inward = deg(cfg.entryHeadingDeg);
     entrySource = "config";
   } else if (entrance && cfg.entryAlignToWalls) {
@@ -140,7 +145,8 @@ export function planFrameFor(
   }
   return {
     entrance: origin,
-    entryAngle: normalizeAngle(inward + deg(cfg.headingOffsetDeg)),
+    // La correction de la config ne s'ajoute pas à une direction choisie par le chef.
+    entryAngle: normalizeAngle(inward + (entrySource === "chief" ? 0 : deg(cfg.headingOffsetDeg))),
     mirror: cfg.mirror,
     distanceScale: cfg.distanceScale,
     hasEntrance: Boolean(entrance),

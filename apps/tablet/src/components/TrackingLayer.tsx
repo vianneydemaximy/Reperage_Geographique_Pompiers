@@ -16,7 +16,7 @@ import {
 import { isAlarm, resolveLevel, type Team } from "../domain/tracking";
 import { frameForLevel } from "../app/trackingActions";
 import { usePlanStore } from "../store/planStore";
-import { useTrackingStore } from "../store/trackingStore";
+import { shownMatch, useTrackingStore } from "../store/trackingStore";
 
 export const STATE_COLORS = {
   NORMAL: "#16a34a",
@@ -63,8 +63,9 @@ export function TrackingLayer({
     teamLevels,
     selectedTeam,
     acked,
-    wallSnapOn,
+    snapMode,
     matching,
+    particles,
     openings,
     victimPositions,
   } = useTrackingStore();
@@ -81,8 +82,8 @@ export function TrackingLayer({
   const toPlan = (id: string, p: Point) => beaconToPlan(p, calOf(id), frame);
   /** Recalage sur les murs à afficher pour ce binôme (null = mesures brutes). */
   const matchOf = (id: string) => {
-    const m = matching[id];
-    return wallSnapOn && m && m.levelId === level.id ? m : null;
+    const m = shownMatch({ snapMode, matching, particles }, id);
+    return m && m.levelId === level.id ? m : null;
   };
   const here = teams.filter(
     (t) =>
@@ -207,7 +208,7 @@ export function TrackingLayer({
         .filter((v) => v.levelId === level.id)
         .map((v) => {
           const [x, y] =
-            wallSnapOn && victimPositions[v.id]
+            snapMode !== "off" && victimPositions[v.id]
               ? victimPositions[v.id]!
               : toPlan(v.teamId, v.position);
           const s = sym * 0.9;

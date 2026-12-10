@@ -7,3 +7,5 @@ apps/tablet/public/vendor/
 ml/.venv/
 *.schema.v*.json
 hardware/legacy-site/
+ml/eval/reports/
+.claude/

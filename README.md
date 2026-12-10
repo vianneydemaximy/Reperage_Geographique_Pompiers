@@ -4,32 +4,41 @@ Projet de fin d'études (5 étudiants). Objectif à terme : une **carte interact
 **chef d'agrès** suit ses équipes en temps réel dans un bâtiment en feu (positions IoT,
 module développé en parallèle, hors périmètre ici).
 
-Cette première brique transforme une **photo du plan d'évacuation** affiché au mur (ou
+La tablette fait deux choses. D'abord, elle transforme une **photo du plan d'évacuation** affiché au mur (ou
 un fichier importé) en un **plan numérique structuré, éditable et à l'échelle**, que le
 chef d'agrès corrige, valide puis consulte sur sa tablette — **entièrement hors ligne**,
-sans API d'IA payante.
+sans API d'IA payante. Ensuite, en mode **Suivi**, elle affiche sur ce plan la position, la pièce
+et les alertes de chaque pompier, reçues de la station LoRa (ou d'un simulateur en attendant
+le matériel).
 
 > Dépôt public : nos recherches peuvent servir à d'autres groupes qui travaillent pour
 > les sapeurs-pompiers. Les contributions sont bienvenues (voir `CONTRIBUTING.md`).
 
 ## Ce qui marche aujourd'hui
 
-| Étape                     | État                                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Entrée                    | Photo (caméra), import JPG/PNG/WebP, PDF (choix de la page). HEIC seulement si le navigateur le décode (Safari).                       |
-| Redressement              | Détection automatique des 4 coins + ajustement manuel ; homographie enregistrée.                                                      |
-| Prétraitements            | Balance des blancs, reflets (inpainting), CLAHE, débruitage, netteté — activables, aperçu avant/après.                                |
-| Détection (heuristiques)  | Murs (morphologie), issues de secours et cheminements (vert), matériel incendie (rouge), « Vous êtes ici » (bleu), avec confiance.    |
-| Texte                     | OCR Tesseract (fra + eng) en arrière-plan, fusion des noms sur 2 lignes, rattachement aux pièces, **recherche** de pièce.             |
-| Échelle                   | Étalonnage manuel (2 points + distance), méthode et incertitude enregistrées.                                                         |
-| Orientation               | Entrée de référence → entrée des secours en bas ; rotation libre (2 doigts, Maj + molette, boutons).                                  |
-| Modes                     | **Modifier** (outils, annuler/rétablir, file « à vérifier »), **Valider** (version horodatée), **Consultation** (calques, sorties). |
-| Stockage                  | IndexedDB (plans, photos, versions), sauvegarde automatique ; exports JSON, SVG, GeoJSON, annotation.                                 |
-| Évaluation                | CLI moteur sur `plans/` + rapport Markdown Python (`ml/eval`).                                                                        |
+| Étape                    | État                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entrée                   | Photo (caméra), import JPG/PNG/WebP, PDF (choix de la page). HEIC seulement si le navigateur le décode (Safari).                                              |
+| Redressement             | Détection automatique des 4 coins + ajustement manuel ; homographie enregistrée.                                                                              |
+| Prétraitements           | Balance des blancs, reflets (inpainting), CLAHE, débruitage, netteté — activables, aperçu avant/après.                                                        |
+| Détection (heuristiques) | Murs (morphologie), **portes** (ouvertures entre murs, « à vérifier »), issues et cheminements (vert), matériel (rouge), « Vous êtes ici » (bleu).            |
+| Texte                    | Non lu dans l'application (les textes restent visibles sur la photo, ADR 0022) ; OCR disponible dans la CLI.                                                  |
+| Échelle                  | **Porte de 90 cm** (2 touchers, ±10 %), estimation par la médiane des portes détectées, étalonnage 2 points + distance ; méthode et incertitude enregistrées. |
+| Orientation              | Entrée de référence **+ direction d'entrée** (repère des pompiers, ADR 0007) → entrée en bas ; rotation libre (2 doigts, Maj + molette, boutons).             |
+| Modes                    | **Modifier** (outils, annuler/rétablir, file « à vérifier »), **Valider** (version horodatée), **Consultation** (calques, sorties).                           |
+| Stockage                 | IndexedDB (plans, photos, versions), sauvegarde automatique ; exports JSON, SVG, GeoJSON, annotation.                                                         |
+| Évaluation               | CLI moteur sur `plans/` + rapport Markdown Python (`ml/eval`) ; protocole et commande pour les photos de l'école (`plans-ece/`).                              |
+| **Suivi en direct**      | Binômes sur le plan à partir de la passerelle LoRa (USB) ou de fausses trames ; trajet, état, signal, victimes, journal.                                      |
+| Alertes                  | Pré-alarme, alarme d'immobilité, détresse, liaison perdue ; bandeau, son, acquittement.                                                                       |
+| Recalage                 | Au choix : aucun, glissement le long des murs (propose les portes manquantes), filtre particulaire.                                                           |
 
 Mesures sur un PC portable (Chrome) : **photo → premier plan affiché en 2 à 2,5 s**
-(objectif < 10 s), OCR ensuite en arrière-plan (≈ 6 s). La photo de 16 Mpx `plans/R.jpg`
-est traitée en ≈ 3,5 s sous Node.
+(objectif < 10 s). La photo de 16 Mpx `plans/R.jpg`
+est traitée en ≈ 3,5 s sous Node. Suivi : alerte de détresse affichée **8 à 9 ms** après la
+réception du message (mesure Playwright, Chromium headless).
+
+Chaque exigence du cahier des charges est reliée au test qui la prouve dans
+[`docs/exigences-tests.md`](docs/exigences-tests.md) ; l'avancement est dans [`STATUS.md`](STATUS.md).
 
 ## Démarrage
 
@@ -47,6 +56,7 @@ Autres commandes :
 pnpm test                # tests TS (schéma, moteur dont non-régression sur plans/, domaine de l'app)
 pnpm lint && pnpm typecheck && pnpm format:check
 pnpm build && pnpm --filter @reperage/tablet preview   # version PWA (service worker, hors ligne)
+pnpm e2e                 # tests de bout en bout Playwright (après pnpm build ; captures dans docs/demo/)
 pnpm engine:run          # pipeline sur plans/ → data/predictions/ (ajouter --ocr pour l'OCR)
 pnpm eval                # prédictions + rapport ml/eval/reports/latest.md
 cd ml && python -m uv run pytest
@@ -64,7 +74,8 @@ cd ml && python -m uv run pytest
 4. **Vérification** : « Élément suivant » parcourt les détections les moins sûres ;
    corriger le type d'un équipement rouge (« Extincteur »), supprimer un faux positif
    (confirmation demandée), **Annuler / Rétablir**.
-5. **Étalonner** : toucher les deux extrémités d'un mur connu, saisir la distance.
+5. **Échelle par porte** : toucher les deux montants d'une porte, garder 0,90 m (ou
+   **Étalonner** : deux extrémités d'un mur connu + distance).
 6. **Entrée des secours** : toucher l'issue → le plan pivote, entrée en bas.
 7. **Valider** → mode **Consultation** : rechercher « bureau », mettre en évidence les
    sorties, masquer des calques, photo de fond + opacité, rotation libre puis ⌂.
@@ -72,6 +83,12 @@ cd ml && python -m uv run pytest
 9. Deuxième plan pour la robustesse : `plans/R.jpg` (16 Mpx, reflets, 31 issues, 55
    pictogrammes rouges) puis recherche d'un numéro de chambre sur
    `Building-graphics-…-08.jpg` (« 2106 »).
+
+## Mode Suivi, sans matériel
+
+Ouvrir un plan dont l'échelle et l'entrée des secours sont définies, bouton **Suivi**, puis
+**« Tester avec de fausses données »**. Pas à pas dans `LAUNCH_PROJECT.md` ; matériel dans
+`hardware/README.md`.
 
 ## Organisation du dépôt
 
@@ -81,8 +98,9 @@ packages/plan-schema/   Format de données : Zod → types TS + JSON Schema vers
 packages/plan-engine/   Pipeline OpenCV.js en Web Worker, OCR, PlanSource ; CLI d'évaluation
 ml/                     Python : évaluation (métriques, rapport), plus tard générateur synthétique et modèles
 plans/                  Photos réelles (NE JAMAIS modifier ni déplacer)
+plans-ece/              Photos des plans de l'école (protocole dans son README)
 data/annotations/       Vérités terrain (export « annotation » de l'éditeur)
-docs/                   ADR, format de données, légende des classes
+docs/                   ADR, format de données, exigences → tests, captures (demo/)
 ```
 
 Interfaces entre modules : l'UI ne connaît que l'API du `plan-engine`
@@ -92,11 +110,16 @@ Interfaces entre modules : l'UI ne connaît que l'API du `plan-engine`
 
 - Détection 100 % heuristique : bonne sur les plans NF X 08-070 « propres », bruitée sur les
   panneaux de consignes (d'où le placement des coins sur le dessin seul), murs en aplats
-  gris mal gérés, portes et escaliers non détectés automatiquement.
+  gris mal gérés, escaliers non détectés. Les portes détectées sont nombreuses à être fausses
+  (≈ 15 % de vraies sur 5 photos, `docs/mesures-portes.md`) : elles restent « à vérifier ».
 - Le matériel rouge est classé « à préciser » (pas encore de reconnaissance de pictogramme).
-- Échelle : pas de lecture automatique de barre d'échelle ni d'estimation par les portes.
+- Échelle : pas de lecture automatique de barre d'échelle ; l'échelle « porte » suppose une
+  porte de 90 cm (portes réelles de 73 à 93 cm : ±10 % environ). Écart mesuré sur place à
+  faire avec les photos de l'école.
+- Suivi : testé avec la simulation seulement, pas encore avec le matériel (ADR 0020, 0021).
 - Seules 3 à 4 des 7 photos de `plans/` sont exploitables (2 vignettes web de 300 px).
-- PWA testée sur Chrome/Edge desktop ; à valider sur iPadOS (mémoire WASM, stockage).
+- PWA testée sur Chrome/Edge desktop ; à valider sur iPadOS (mémoire WASM ; pas de Web Serial,
+  donc pas de passerelle USB).
 
 ## Licence
 

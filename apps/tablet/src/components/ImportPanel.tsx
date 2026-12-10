@@ -1,48 +1,59 @@
-/** Import d'un plan pour le niveau courant : caméra, image ou PDF. */
+/** Étape « Photo » : photographier le plan d'évacuation (ou importer une image, un PDF). */
 import { useRef } from "react";
-import { importFile } from "../app/actions";
+import { cancelRetake, importFile } from "../app/actions";
+import { WIZARD_STEPS } from "../domain/wizard";
+import { Icon } from "./Icon";
 
-export function ImportPanel({ levelLabel }: { levelLabel: string }) {
+export function ImportPanel({
+  levelId,
+  levelLabel,
+  hasPlan,
+}: {
+  levelId: string;
+  levelLabel: string;
+  hasPlan: boolean;
+}) {
   const camera = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const onFile = (f: File | undefined, auto: boolean) => f && void importFile(f, auto);
+  const onFile = (f: File | undefined) => f && void importFile(f);
   return (
-    <div className="stage" style={{ background: "var(--bg)", overflow: "auto" }}>
-      <div className="import-zone">
-        <h2>Niveau « {levelLabel} » : ajouter le plan</h2>
-        <p className="muted">
-          Photographiez le plan d'évacuation affiché au mur, ou importez une image (JPG, PNG, WebP)
-          ou un PDF. Tout le traitement se fait sur l'appareil, sans réseau.
-        </p>
-        <button
-          className="btn primary"
-          style={{ minWidth: 280 }}
-          onClick={() => camera.current?.click()}
-        >
-          <span className="icon">📷</span> Prendre une photo
-        </button>
-        <button className="btn" style={{ minWidth: 280 }} onClick={() => file.current?.click()}>
-          <span className="icon">📂</span> Importer un fichier
-        </button>
-        <p className="muted">
-          Le plan est redressé et analysé automatiquement ; vous pourrez ensuite ajuster les coins
-          et corriger.
-        </p>
-        <input
-          ref={camera}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={(e) => onFile(e.target.files?.[0], true)}
-        />
-        <input
-          ref={file}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.heic"
-          hidden
-          onChange={(e) => onFile(e.target.files?.[0], true)}
-        />
+    <div className="body">
+      <div className="stage import-stage">
+        <div className="import-zone">
+          <span className="step-count">Étape 1 sur {WIZARD_STEPS.length}</span>
+          <h2>Photographiez le plan d'évacuation</h2>
+          <p className="muted">
+            Niveau « {levelLabel} ». Prenez le plan affiché au mur en entier, de face si possible.
+            Tout reste sur la tablette, sans réseau.
+          </p>
+          <button className="btn primary" onClick={() => camera.current?.click()}>
+            <Icon name="camera" /> Prendre une photo
+          </button>
+          <button className="btn" onClick={() => file.current?.click()}>
+            <Icon name="folder" /> Importer un fichier
+          </button>
+          <p className="muted small">Image (JPG, PNG, WebP, HEIC) ou PDF.</p>
+          {hasPlan && (
+            <button className="btn link" onClick={() => cancelRetake(levelId)}>
+              Garder le plan actuel
+            </button>
+          )}
+          <input
+            ref={camera}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
+          <input
+            ref={file}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.heic"
+            hidden
+            onChange={(e) => onFile(e.target.files?.[0])}
+          />
+        </div>
       </div>
     </div>
   );

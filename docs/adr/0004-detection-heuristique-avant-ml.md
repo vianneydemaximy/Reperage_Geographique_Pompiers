@@ -25,15 +25,15 @@ jeu annoté, démo dans 3 jours. Interdiction des API d'IA payantes. Dépôt pub
 
 ## Licences
 
-| Élément                         | Licence              | Décision                                           |
-| ------------------------------- | -------------------- | -------------------------------------------------- |
-| OpenCV.js, pdf.js, Tesseract.js | Apache-2.0           | Utilisés                                           |
-| Modèles Tesseract `fra`, `eng`  | Apache-2.0           | Embarqués (`@tesseract.js-data`, MIT pour le paquet) |
-| ONNX Runtime Web                | MIT                  | Prévu                                              |
-| Ultralytics YOLOv5/v8/11        | **AGPL-3.0**         | **Écarté** (contaminerait l'application)            |
-| RT-DETR (Paddle / HF), YOLOX    | Apache-2.0           | Candidats pour la détection de pictogrammes        |
-| CubiCasa5K                      | **CC BY-NC 4.0**     | Recherche seulement, pas dans un produit diffusé   |
-| Pictogrammes ISO 7010 (Wikimedia) | Variable par fichier | Vérifier chaque fichier avant usage (générateur)  |
+| Élément                           | Licence              | Décision                                             |
+| --------------------------------- | -------------------- | ---------------------------------------------------- |
+| OpenCV.js, pdf.js, Tesseract.js   | Apache-2.0           | Utilisés                                             |
+| Modèles Tesseract `fra`, `eng`    | Apache-2.0           | Embarqués (`@tesseract.js-data`, MIT pour le paquet) |
+| ONNX Runtime Web                  | MIT                  | Prévu                                                |
+| Ultralytics YOLOv5/v8/11          | **AGPL-3.0**         | **Écarté** (contaminerait l'application)             |
+| RT-DETR (Paddle / HF), YOLOX      | Apache-2.0           | Candidats pour la détection de pictogrammes          |
+| CubiCasa5K                        | **CC BY-NC 4.0**     | Recherche seulement, pas dans un produit diffusé     |
+| Pictogrammes ISO 7010 (Wikimedia) | Variable par fichier | Vérifier chaque fichier avant usage (générateur)     |
 
 ## Conséquences
 

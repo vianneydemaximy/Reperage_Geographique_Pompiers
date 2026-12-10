@@ -8,7 +8,9 @@ import {
   createBuilding,
   createLevel,
   createManualElement,
+  defaultEntranceHeading,
   distanceToElement,
+  entranceViewRotation,
   guessLevelOrder,
   invertMatrix3,
   jsonSchemaFileName,
@@ -18,7 +20,9 @@ import {
   pointInPolygon,
   rescaleLevel,
   rotationForEntrance,
+  rotationForHeading,
   searchBuilding,
+  syncReferenceEntrance,
   validateBuilding,
   type Building,
   type Level,
@@ -212,5 +216,93 @@ describe("exports", () => {
     const exit = fc.features.find((f) => f.properties.kind === "emergencyExit");
     expect(exit?.geometry).toEqual({ type: "Point", coordinates: [10, -5] });
     expect(exit?.properties.entrance).toBe("emergency");
+  });
+});
+
+describe("entrée de référence : direction d'entrée (A3)", () => {
+  const square = (): Level => ({
+    ...createLevel("RDC", 0),
+    // Étendue 0..20 × 0..10 (centre 10, 5).
+    elements: [
+      createManualElement({
+        kind: "wall",
+        points: [
+          [0, 0],
+          [20, 0],
+          [20, 10],
+          [0, 10],
+          [0, 0],
+        ],
+        thickness: 0.2,
+      }),
+    ],
+  });
+
+  it("le champ heading est optionnel, validé et exporté dans le JSON Schema", () => {
+    const b = { ...sampleBuilding() };
+    const levelId = b.levels[0]!.id;
+    b.referenceEntrance = { levelId, position: [5, 10], heading: -Math.PI / 2 };
+    const res = validateBuilding(JSON.parse(JSON.stringify(b)));
+    expect(res.ok && res.value.referenceEntrance?.heading).toBeCloseTo(-Math.PI / 2);
+    b.referenceEntrance = { levelId, position: [5, 10] };
+    expect(validateBuilding(b).ok).toBe(true);
+    const json = JSON.stringify(buildJsonSchema());
+    expect(json).toContain("Direction d'entrée en radians");
+  });
+
+  it("par défaut, la direction pointe vers l'intérieur (porte : perpendiculaire à la baie)", () => {
+    const level = square();
+    // Porte horizontale dans le mur du bas (y = 10) : on entre vers le haut (−y).
+    const door = createManualElement({
+      kind: "door",
+      position: [10, 10],
+      width: 0.9,
+      angle: 0,
+      swing: "unknown",
+    });
+    expect(defaultEntranceHeading(level, [10, 10], door)).toBeCloseTo(-Math.PI / 2);
+    // Porte verticale dans le mur de droite : on entre vers la gauche (π).
+    const side = { ...door, position: [20, 5] as [number, number], angle: Math.PI / 2 };
+    expect(Math.abs(defaultEntranceHeading(level, [20, 5], side))).toBeCloseTo(Math.PI);
+    // Point libre près du mur de gauche, un peu bas : quart de tour le plus proche = +x.
+    expect(defaultEntranceHeading(level, [0.5, 6])).toBeCloseTo(0);
+  });
+
+  it("vue : la direction d'entrée pointe vers le haut de l'écran", () => {
+    // Entrer vers −y (haut du plan) : aucune rotation.
+    expect(rotationForHeading(-Math.PI / 2)).toBeCloseTo(0);
+    // Entrer vers +x : rotation de −π/2 (le +x du plan passe en haut).
+    const r = rotationForHeading(0);
+    expect(r).toBeCloseTo(-Math.PI / 2);
+    // Vecteur (1, 0) tourné de r en repère écran (y vers le bas) → (0, −1) = haut.
+    expect(Math.cos(r)).toBeCloseTo(0);
+    expect(Math.sin(r)).toBeCloseTo(-1);
+    // Sans direction : repli sur la position de l'entrée.
+    const level = square();
+    expect(entranceViewRotation(level, { position: [10, 10] })).toBeCloseTo(
+      rotationForEntrance(level, [10, 10]),
+    );
+  });
+
+  it("l'entrée suit la porte désignée si elle bouge, et survit à sa suppression", () => {
+    const b = sampleBuilding();
+    const level = b.levels[0]!;
+    const door = createManualElement({
+      kind: "door",
+      position: [3, 0],
+      width: 0.9,
+      angle: 0,
+      swing: "unknown",
+    });
+    level.elements.push(door);
+    b.referenceEntrance = { levelId: level.id, elementId: door.id, position: [3, 0], heading: 1 };
+    expect(syncReferenceEntrance(b)).toBe(b);
+    if (door.kind === "door") door.position = [4, 0];
+    expect(syncReferenceEntrance(b).referenceEntrance?.position).toEqual([4, 0]);
+    level.elements = level.elements.filter((e) => e.id !== door.id);
+    const out = syncReferenceEntrance(b).referenceEntrance!;
+    expect(out.elementId).toBeUndefined();
+    expect(out.position).toEqual([3, 0]);
+    expect(out.heading).toBe(1);
   });
 });

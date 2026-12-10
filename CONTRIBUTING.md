@@ -26,13 +26,13 @@ Sur Windows, `uv` s'installe avec `python -m pip install --user uv` et s'appelle
 
 ## Répartition conseillée (modules indépendants)
 
-| Module                         | Contrat à respecter                                            |
-| ------------------------------ | -------------------------------------------------------------- |
-| `packages/plan-schema`         | Versionner (`SCHEMA_VERSION`) + migration pour tout changement |
-| `packages/plan-engine/steps`   | Fonctions pures `(cv, image, options) → éléments en px`        |
-| `apps/tablet/src/domain`       | Fonctions pures testées, sans React                            |
-| `apps/tablet/src/components`   | Affichage seulement ; appelle `src/app/actions.ts`             |
-| `ml/eval`                      | Lit `data/annotations` et `data/predictions`                   |
+| Module                       | Contrat à respecter                                            |
+| ---------------------------- | -------------------------------------------------------------- |
+| `packages/plan-schema`       | Versionner (`SCHEMA_VERSION`) + migration pour tout changement |
+| `packages/plan-engine/steps` | Fonctions pures `(cv, image, options) → éléments en px`        |
+| `apps/tablet/src/domain`     | Fonctions pures testées, sans React                            |
+| `apps/tablet/src/components` | Affichage seulement ; appelle `src/app/actions.ts`             |
+| `ml/eval`                    | Lit `data/annotations` et `data/predictions`                   |
 
 ## Avant d'ouvrir une PR
 

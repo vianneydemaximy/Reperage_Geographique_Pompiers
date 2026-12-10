@@ -59,6 +59,8 @@ export function levelGeometry(level: Level, cfg: GeoCfg): LevelGeometry {
         if (len(sub(b, a)) > 1e-6) walls.push({ a, b });
       }
     } else if (el.kind === "door") {
+      // Une porte seulement détectée (non confirmée) est trop incertaine pour être franchie.
+      if (el.status === "auto") continue;
       passages.push({ position: el.position, radius: el.width / 2 + cfg.doorMarginM });
     } else if (el.kind === "emergencyExit") {
       passages.push({ position: el.position, radius: 0.6 + cfg.doorMarginM });

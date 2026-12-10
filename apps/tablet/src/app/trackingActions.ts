@@ -3,7 +3,12 @@
  * simulation), traitement des trames, actions du chef (engager, recaler,
  * changer d'étage, acquitter, voir), export de la session.
  */
-import { createManualElement, type Level, type Point } from "@reperage/plan-schema";
+import {
+  createManualElement,
+  type Level,
+  type Point,
+  type ReferenceEntrance,
+} from "@reperage/plan-schema";
 import { TRACKING_CONFIG } from "../config/tracking";
 import {
   DEFAULT_CALIBRATION,
@@ -22,6 +27,8 @@ import {
   snapUnavailableReason,
   type LevelGeometry,
 } from "../domain/mapMatching";
+import { matchStep as particleStep } from "../domain/particleFilter";
+import { planScenarios } from "../domain/planWalk";
 import { parseTelemetryLine } from "../domain/telemetry";
 import {
   EMPTY_TRACKING,
@@ -43,9 +50,15 @@ import {
   type LineSource,
   type SourceStatus,
 } from "../services/gateway";
+import { keepScreenOn } from "../services/wakeLock";
 import { createCapture, type Capture } from "./capture";
 import { addElement, usePlanStore } from "../store/planStore";
-import { useTrackingStore } from "../store/trackingStore";
+import {
+  shownMatch,
+  useTrackingStore,
+  type ParticleMatch,
+  type SnapMode,
+} from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
 import { clearEntrance, selectLevel, setEntranceAt } from "./actions";
 
@@ -66,14 +79,17 @@ const MAX_RAW_LINES = 50_000;
 // ---------------------------------------------------------------------------
 
 /** Repère d'un niveau, recalculé seulement si le niveau ou l'entrée change. */
-const frameCache = new WeakMap<Level, { entrance: Point | undefined; frame: PlanFrame }>();
+const frameCache = new WeakMap<
+  Level,
+  { entrance: ReferenceEntrance | undefined; frame: PlanFrame }
+>();
 
-/** Repère d'affichage d'un niveau (entrée de secours, murs de l'entrée, axage de la config). */
+/** Repère d'affichage d'un niveau (entrée et direction réglées, sinon murs ; axage de la config). */
 export function frameForLevel(level: Level): PlanFrame {
-  const entrance = plan().building?.referenceEntrance?.position;
+  const entrance = plan().building?.referenceEntrance;
   const hit = frameCache.get(level);
   if (hit && hit.entrance === entrance) return hit.frame;
-  const frame = planFrameFor(level, entrance, TRACKING_CONFIG);
+  const frame = planFrameFor(level, entrance?.position, TRACKING_CONFIG, entrance?.heading);
   frameCache.set(level, { entrance, frame });
   return frame;
 }
@@ -108,6 +124,9 @@ export function snapReasonFor(level: Level): string | null {
   return snapUnavailableReason(level, geometryFor(level), TRACKING_CONFIG);
 }
 
+/** Entrée avec laquelle les recalages en cours ont été calculés. */
+let matchedEntrance: ReferenceEntrance | undefined;
+
 /** Recalcule la position recalée d'un binôme après une nouvelle mesure. */
 function matchTeam(id: string, now: number) {
   const st = tk();
@@ -115,9 +134,16 @@ function matchTeam(id: string, now: number) {
   const levelId = team ? teamLevelId(team) : null;
   const level = plan().building?.levels.find((l) => l.id === levelId);
   if (!team || !level) return;
-  const { [id]: prev, ...others } = st.matching;
+  // Entrée ou direction modifiée : les recalages faits dans l'ancien repère sont oubliés.
+  const entranceNow = plan().building?.referenceEntrance;
+  if (entranceNow !== matchedEntrance) {
+    matchedEntrance = entranceNow;
+    tk().set({ matching: {}, particles: {} });
+    return matchTeam(id, now);
+  }
+  const prev = st.matching[id];
   if (snapReasonFor(level)) {
-    if (prev) st.set({ matching: others });
+    resetMatching(id);
     return;
   }
   const cal = calOf(id);
@@ -165,16 +191,44 @@ function matchTeam(id: string, now: number) {
     }
   }
   st.set(patch);
+  filterTeam(id, level, raw, now);
+}
+
+/** Même mesure passée dans le filtre particulaire (calculé quel que soit le mode affiché). */
+function filterTeam(id: string, level: Level, raw: Point, now: number) {
+  const prev = tk().particles[id];
+  const filter = particleStep(prev?.filter ?? null, raw, now, level, id);
+  if (!filter) return;
+  const matched = filter.estimate;
+  const sameLevel = prev?.levelId === level.id;
+  const trail = sameLevel ? prev.trail : (prev?.trail ?? []);
+  const last = trail[trail.length - 1];
+  const moved = !last || Math.hypot(matched[0] - last.p[0], matched[1] - last.p[1]) > 0.05;
+  const next: ParticleMatch = {
+    levelId: level.id,
+    matched,
+    correction: [matched[0] - raw[0], matched[1] - raw[1]],
+    againstWall: false,
+    trail:
+      !sameLevel || moved
+        ? [...trail, { p: matched, at: now, gap: !sameLevel }].slice(
+            -TRACKING_CONFIG.maxTrailPoints,
+          )
+        : trail,
+    filter,
+  };
+  tk().set({ particles: { ...tk().particles, [id]: next } });
 }
 
 /** Oublie le recalage d'un binôme (après un calage manuel ou un changement d'étage). */
 function resetMatching(id: string) {
-  const { [id]: _removed, ...others } = tk().matching;
-  tk().set({ matching: others });
+  const { [id]: _walls, ...matching } = tk().matching;
+  const { [id]: _filter, ...particles } = tk().particles;
+  tk().set({ matching, particles });
 }
 
-export function toggleWallSnap(): void {
-  tk().set({ wallSnapOn: !tk().wallSnapOn });
+export function setSnapMode(snapMode: SnapMode): void {
+  tk().set({ snapMode });
 }
 
 /** Ajoute au plan, comme porte, une ouverture détectée par le passage d'un binôme. */
@@ -235,7 +289,7 @@ function handleLine(line: string) {
   } else {
     // Victime : on retient la position affichée (recalée) du binôme à cet instant.
     const victim = state.victims[state.victims.length - 1];
-    const shown = tk().matching[msg.id]?.matched;
+    const shown = shownMatch(tk(), msg.id)?.matched;
     if (victim && shown)
       tk().set({ victimPositions: { ...tk().victimPositions, [victim.id]: shown } });
   }
@@ -276,6 +330,7 @@ function resetSession() {
     placingStart: false,
     autoEngage: false,
     matching: {},
+    particles: {},
     openings: [],
     victimPositions: {},
     linesReceived: 0,
@@ -289,6 +344,8 @@ function resetSession() {
 function startTicker() {
   if (ticker) clearInterval(ticker);
   ticker = setInterval(tick, 500);
+  // Tablette : l'écran qui se verrouille couperait la réception et les alarmes.
+  keepScreenOn(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -302,6 +359,7 @@ export async function stopSource(): Promise<void> {
   capture = null;
   if (ticker) clearInterval(ticker);
   ticker = null;
+  keepScreenOn(false);
   tk().set({ source: "none", status: null, recalTeam: null });
   await s?.stop();
   await c?.close();
@@ -313,12 +371,23 @@ export function resetDataCheck(): void {
   else tk().set({ check: null });
 }
 
+/** Trajets de simulation suivant le plan ; undefined = trajets écrits à la main. */
+function scenariosOnPlan() {
+  const b = plan().building;
+  const level = b?.levels.find((l) => l.id === b.referenceEntrance?.levelId);
+  // Sans échelle étalonnée, les mètres du pied n'ont pas de sens sur le plan.
+  if (!level || level.scale.uncertainty > TRACKING_CONFIG.maxScaleUncertaintyForSnap)
+    return undefined;
+  return planScenarios(level, frameForLevel(level), Math.random) ?? undefined;
+}
+
 /** Bouton « Tester avec de fausses données ». */
 export async function startSimulation(): Promise<void> {
   await stopSource();
   resetSession();
   capture = createCapture(false);
-  source = startSimulatedGateway(handlersFor(capture));
+  const scenarios = scenariosOnPlan();
+  source = startSimulatedGateway(handlersFor(capture), scenarios);
   capture.activate();
   tk().set({ source: "simulation" });
   startTicker();
@@ -452,10 +521,15 @@ export function setTeamRotation(id: string, deg: number): void {
 export function clearTrace(): void {
   const st = tk();
   const now = Date.now();
-  const matching = Object.fromEntries(
-    Object.entries(st.matching).map(([id, m]) => [id, restartTrail(m, now)]),
-  );
-  st.set({ tracking: clearTrails(st.tracking, now), matching });
+  const restart = <M extends Parameters<typeof restartTrail>[0]>(all: Record<string, M>) =>
+    Object.fromEntries(
+      Object.entries(all).map(([id, m]) => [id, { ...m, ...restartTrail(m, now) }]),
+    );
+  st.set({
+    tracking: clearTrails(st.tracking, now),
+    matching: restart(st.matching),
+    particles: restart(st.particles) as Record<string, ParticleMatch>,
+  });
   journal("Chef", "Tracé réinitialisé par le chef");
 }
 
@@ -476,7 +550,7 @@ export function resetOperation(): void {
 export function placeStartAt(p: Point, level: Level): void {
   setEntranceAt(level, p);
   // Le repère a changé : on oublie les recalages calculés avec l'ancien.
-  tk().set({ placingStart: false, matching: {} });
+  tk().set({ placingStart: false, matching: {}, particles: {} });
   journal("Chef", `Point de départ placé (${level.label})`);
 }
 
@@ -500,8 +574,8 @@ export function teamPlanPosition(team: Team): { levelId: string; p: Point } | nu
   const levelId = teamLevelId(team);
   const level = plan().building?.levels.find((l) => l.id === levelId);
   if (!level) return null;
-  const m = tk().matching[team.id];
-  if (tk().wallSnapOn && m && m.levelId === level.id) return { levelId: level.id, p: m.matched };
+  const m = shownMatch(tk(), team.id);
+  if (m && m.levelId === level.id) return { levelId: level.id, p: m.matched };
   return {
     levelId: level.id,
     p: beaconToPlan(team.position, calOf(team.id), frameForLevel(level)),

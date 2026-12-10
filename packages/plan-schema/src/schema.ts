@@ -127,6 +127,8 @@ export const EquipmentTypeSchema = z.enum([
   "electricShutoff",
   "waterShutoff",
   "riskRoom", // local à risques
+  "fireDoor", // porte coupe-feu (légendes des plans français)
+  "firefighterAccess", // baie / façade accessible aux pompiers
   "assemblyPoint", // E007
   "firstAid", // E003
   "defibrillator", // E010
@@ -246,10 +248,21 @@ export const LevelSchema = z.object({
 // Bâtiment
 // ---------------------------------------------------------------------------
 
+/**
+ * Entrée des secours : origine du repère des trajectoires (cahier des charges
+ * §8.2 « Point d'entrée » et « Direction d'entrée »). Le pompier remet sa
+ * centrale à zéro à cet endroit, face au bâtiment (voir docs/adr/0007).
+ */
 export const ReferenceEntranceSchema = z.object({
   levelId: IdSchema,
   elementId: IdSchema.optional().describe("Porte ou issue désignée comme entrée des secours"),
-  position: PointSchema,
+  position: PointSchema.describe("Point d'entrée en mètres, repère du niveau"),
+  heading: z
+    .number()
+    .optional()
+    .describe(
+      "Direction d'entrée en radians, repère du plan (0 = +x vers la droite, π/2 = +y vers le bas) : sens dans lequel le pompier entre dans le bâtiment, aligne le cap de la centrale sur le plan",
+    ),
 });
 
 /** Réservé aux couches dynamiques futures (positions IoT, zones de feu…). Non implémenté. */

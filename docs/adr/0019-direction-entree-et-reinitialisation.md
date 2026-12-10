@@ -1,13 +1,13 @@
-# ADR 0009 — Direction d'entrée alignée sur les murs, jauge d'orientation, réinitialisations
+# ADR 0019 — Direction d'entrée alignée sur les murs, jauge d'orientation, réinitialisations
 
 - Statut : accepté
 - Date : 2026-12-09
-- Complète : ADR 0007 (suivi des binômes), ADR 0008 (recalage sur les murs)
+- Complète : ADR 0017 (suivi des binômes), ADR 0018 (recalage sur les murs)
 
 ## Contexte
 
 La position d'un binôme sur le plan dépend de la direction « droit devant » à l'entrée de
-secours (ADR 0007). Jusqu'ici elle visait le centre du plan, ce qui donnait un trajet de biais
+secours (ADR 0017). Jusqu'ici elle visait le centre du plan, ce qui donnait un trajet de biais
 dès que l'entrée n'était pas en face du centre. Une erreur de quelques degrés sur cette
 direction déplace le point de plusieurs mètres après quelques dizaines de mètres de marche.
 Le chef doit aussi pouvoir repartir de zéro pendant une démonstration ou une intervention.

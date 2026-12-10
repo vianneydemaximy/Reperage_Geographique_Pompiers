@@ -14,7 +14,7 @@ import {
   setTeamRotation,
   focusPoint,
   snapReasonFor,
-  toggleWallSnap,
+  setSnapMode,
   cancelRecalibration,
   connectGateway,
   engageTeam,
@@ -38,7 +38,7 @@ import {
   type Team,
 } from "../domain/tracking";
 import { serialUnavailableReason } from "../services/gateway";
-import { useTrackingStore } from "../store/trackingStore";
+import { shownMatch, useTrackingStore } from "../store/trackingStore";
 import { useUiStore } from "../store/uiStore";
 import { DataTestPanel } from "./DataTestPanel";
 import { STATE_COLORS, teamColor } from "./TrackingLayer";
@@ -52,6 +52,21 @@ const EVENT_COLORS: Record<EventLevel, string> = {
   alarm: "var(--danger)",
   victim: "#3b82f6",
 };
+
+const SNAP_MODES = [
+  { id: "off", label: "Aucun", title: "Mesures brutes du pied" },
+  {
+    id: "walls",
+    label: "🧱 Murs",
+    title: "Le point glisse le long des murs, dans la limite de la marge d'erreur des mesures",
+  },
+  {
+    id: "particles",
+    label: "✳ Particules",
+    title:
+      "Filtre particulaire : le plan prime, les hypothèses qui traversent un mur sont écartées",
+  },
+] as const;
 
 /** « 1:05 » */
 export function formatDuration(ms: number): string {
@@ -175,6 +190,7 @@ export function TrackingPanel({ building, stage }: { building: Building; stage: 
               Direction d'entrée (flèche orange) :{" "}
               {
                 {
+                  chief: "réglée à la numérisation du plan",
                   walls: "alignée sur les murs de l'entrée",
                   center: "vers le centre du plan (aucun mur net près de l'entrée)",
                   config: "fixée dans la configuration",
@@ -196,15 +212,20 @@ export function TrackingPanel({ building, stage }: { building: Building; stage: 
 
       <section>
         <h3>Recalage sur les murs</h3>
-        <button
-          className={`btn small ${st.wallSnapOn ? "active" : ""}`}
-          onClick={toggleWallSnap}
-          aria-pressed={st.wallSnapOn}
-          title="Le point ne traverse pas les murs du plan, dans la limite de la marge d'erreur des mesures"
-        >
-          🧱 {st.wallSnapOn ? "Activé : positions recalées" : "Désactivé : mesures brutes"}
-        </button>
-        {st.wallSnapOn && snapReason && <p className="trk-warn">{snapReason}</p>}
+        <div className="trk-modes" role="group" aria-label="Méthode de recalage">
+          {SNAP_MODES.map((m) => (
+            <button
+              key={m.id}
+              className={`btn small ${st.snapMode === m.id ? "active" : ""}`}
+              onClick={() => setSnapMode(m.id)}
+              aria-pressed={st.snapMode === m.id}
+              title={m.title}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        {st.snapMode !== "off" && snapReason && <p className="trk-warn">{snapReason}</p>}
         {openings.length > 0 && (
           <>
             <p className="muted">
@@ -303,7 +324,7 @@ function TeamCard({ team: t, building, stage }: { team: Team; building: Building
     st.calibrations[t.id] ?? DEFAULT_CALIBRATION,
     TRACKING_CONFIG,
   );
-  const match = st.wallSnapOn ? st.matching[t.id] : undefined;
+  const match = shownMatch(st, t.id);
   const correction = match ? Math.hypot(match.correction[0], match.correction[1]) : 0;
   const battery =
     TRACKING_CONFIG.batteryMeasured && t.battery !== null ? `${t.battery} %` : "non mesurée";

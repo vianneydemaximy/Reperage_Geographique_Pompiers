@@ -1,0 +1,30 @@
+SyncWord = 2414
+111,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-44,"snr":12,"pas":0,"pied":0,"seq":113,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-43,"snr":9,"pas":0,"pied":0,"seq":114,"sauts":0}
+ESP-ROM:esp32s3-20210327
+Build:Mar 27 2021
+rst:0x15 (USB_UART_CHIP_RESET),boot:0x8 (SPI_FAST_FLASH_BOOT)
+Saved PC:0x40377f9e
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fce2820,len:0x116c
+load:0x403c8700,len:0xc2c
+load:0x403cb700,len:0x3108
+entry 0x403c88b8
+SyncWord = 2414
+# Passerelle prete - 869.525 MHz SF7
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-47,"snr":11,"pas":0,"pied":0,"seq":116,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-44,"snr":11,"pas":0,"pied":0,"seq":117,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-43,"snr":12,"pas":0,"pied":0,"seq":118,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-46,"snr":9,"pas":0,"pied":0,"seq":119,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-50,"snr":12,"pas":0,"pied":0,"seq":120,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-42,"snr":13,"pas":0,"pied":0,"seq":121,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-47,"snr":11,"pas":0,"pied":0,"seq":122,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-50,"snr":11,"pas":0,"pied":0,"seq":123,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-47,"snr":12,"pas":0,"pied":0,"seq":124,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-45,"snr":12,"pas":0,"pied":0,"seq":125,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-45,"snr":9,"pas":0,"pied":0,"seq":126,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-46,"snr":11,"pas":0,"pied":0,"seq":127,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-50,"snr":11,"pas":0,"pied":0,"seq":128,"sauts":0}
+{"id":"B1","x":0.0,"y":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-51,"snr":12,"pas":0,"pied":0,"seq":129,"sauts":0}

@@ -1,4 +1,4 @@
-# ADR 0010 — Enregistrement de la passerelle et test de récupération de données
+# ADR 0020 — Enregistrement de la passerelle et test de récupération de données
 
 Date : 2026-12-10 · Statut : accepté
 

@@ -1,4 +1,4 @@
-# ADR 0008 — Recalage de la position des binômes sur les murs du plan
+# ADR 0018 — Recalage de la position des binômes sur les murs du plan
 
 - Statut : accepté
 - Date : 2026-12-09

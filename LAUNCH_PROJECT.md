@@ -11,11 +11,12 @@ Toutes les commandes se tapent dans **PowerShell, à la racine du projet**
 
 Le contenu de l'app change selon la branche. Vérifiez-la avec `git branch --show-current`.
 
-| Branche               | Ce que l'on peut lancer en plus                                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `main`                | L'app de base : photo → plan, édition, consultation. Aucun suivi.                                                               |
-| `merge-paul`          | L'app de base + suivi en direct de Paul : plan de démonstration, **fausse station** (`station-sim`), tests de bout en bout.     |
-| `feat/integration-v0` | L'app de base + suivi des balises : mode **📡 Suivi**, **« Tester avec de fausses données »**, connexion à la vraie passerelle. |
+| Branche               | Ce que l'on peut lancer en plus                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `main` (local)        | L'app de base : photo → plan, édition, consultation. Aucun suivi.                                                |
+| `origin/main`         | La version de Paul avant intégration (station WebSocket).                                                        |
+| `feat/integration-v0` | La V1 : suivi des balises, mode **Suivi**, **« Tester avec de fausses données »**, passerelle.                   |
+| `merge-paul-2`        | La V1 + la numérisation et l'interface de Paul : parcours en 5 étapes, trajets sur le plan, 3 modes de recalage. |
 
 Changer de branche : `git switch <nom>`, puis refaire l'étape d'installation (§ 1.2), car les
 dépendances peuvent différer d'une branche à l'autre.
@@ -115,20 +116,6 @@ placée, puis mode **📡 Suivi** :
 - **« Connecter la passerelle »** : vraie passerelle LoRa en USB (Web Serial). Seulement
   **Chrome ou Edge** sur ordinateur, sur `localhost` ou https : **pas dans Firefox**.
 
-**Sur `merge-paul`** : la fausse station est un **programme séparé** (serveur WebSocket) ;
-il faut donc **deux terminaux** :
-
-```powershell
-# Terminal 1 : l'application (manière A ou B)
-corepack pnpm --filter @reperage/tablet preview
-
-# Terminal 2 : la fausse station (port 8080 par défaut)
-corepack pnpm --filter @reperage/tracking station-sim --loop
-```
-
-Dans l'app : « Plan de démonstration (suivi) » → source **Station** → adresse
-`ws://localhost:8080` → **Démarrer**. `--loop` rejoue le scénario en boucle.
-
 ### E. Sans interface (ligne de commande)
 
 Ces commandes n'ouvrent aucune page web :
@@ -141,8 +128,13 @@ corepack pnpm eval                                    # prédictions + rapport m
 ```
 
 `corepack pnpm eval` a besoin de Python et `uv` (dossier `ml/`).
-Sur `merge-paul` : `corepack pnpm --filter @reperage/tablet e2e` lance aussi les tests de
-bout en bout (Playwright ; télécharge Chromium au premier usage).
+Tests de bout en bout (branche `merge-paul-2`) : compiler, servir la version compilée dans un
+premier terminal (`corepack pnpm --filter @reperage/tablet preview`), puis dans un second :
+
+```powershell
+corepack pnpm --filter @reperage/tablet exec playwright install chromium   # la première fois
+corepack pnpm --filter @reperage/tablet exec playwright test
+```
 
 ## 4. Comparatif rapide
 
@@ -263,7 +255,7 @@ la fiche affiche donc un taux de réception inférieur à 100 %.
 Le point ne traverse pas les murs du plan : il glisse le long, **dans la limite de la marge
 d'erreur des mesures** (le halo). Si la mesure va franchement au-delà d'un mur, on la croit :
 le point passe et une **ouverture non prévue par le plan** est signalée (symbole orange « ? »).
-Détails : `docs/adr/0008-recalage-murs.md`.
+Détails : `docs/adr/0018-recalage-murs.md`.
 
 1. **Étalonner l'échelle d'abord**, sinon le recalage reste inactif (message orange dans le
    panneau) : mode **Modifier** → **« 📏 Étalonner (2 points) »** → cliquer deux points du plan
@@ -312,3 +304,22 @@ Mêmes écrans, mais **Chrome ou Edge** sur `http://localhost:5173` :
 
 La seule différence visible est la ligne d'état (« Passerelle connectée · 115200 bauds »).
 Réglages d'axage (sens, miroir, longueur de pas) : `apps/tablet/src/config/tracking.ts`.
+
+## 7. Version intégrée (`merge-paul-2`) : ce qui change par rapport au § 6
+
+Sur cette branche, les § 6.2 (préparer un plan) et 6.6 (bouton de recalage) décrivent
+l'ancienne interface : suivre les étapes ci-dessous.
+
+1. Importer une photo (par exemple `plans-ece/ece-eiffel3-n1-photo11.jpg`) et suivre les 5 étapes (le cadrage est
+   automatique, « Recadrer le plan » permet de le corriger) :
+   cadrage, vérification, échelle, entrée et direction.
+2. Bouton **Suivi** (posé sur le plan, ou en haut après validation).
+3. **« Tester avec de fausses données »** : si l'échelle et l'entrée sont définies, les binômes
+   suivent les couloirs du plan (trajets différents à chaque lancement) ; sinon, trajets fixes
+   du § 6.4. Les alarmes se déclenchent aux mêmes instants.
+4. **Recalage sur les murs** : « Aucun », « Murs » ou « Particules », à changer en cours de route
+   pour comparer. Les portes détectées ne laissent passer qu'une fois confirmées.
+
+La version de Paul avant intégration se lance avec `git switch --detach origin/main` puis
+`corepack pnpm install`. Utiliser alors un autre port (`… dev --port 5174`) pour ne pas mélanger
+les bases locales.
