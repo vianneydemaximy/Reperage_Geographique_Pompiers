@@ -1,4 +1,4 @@
-# ADR 0029 — Lecture du plan par une IA en ligne (Claude Sonnet), optionnelle
+# ADR 0029 — Lecture du plan par une IA en ligne (Claude Haiku + Opus), optionnelle
 
 **Statut :** proposé (11 décembre 2026), à valider par l'équipe. Assouplit la règle « hors ligne
 d'abord » de `CLAUDE.md` pour une seule étape, sans la supprimer.
@@ -27,17 +27,22 @@ faite par une seule personne, Claude évalué via Claude Code et non via l'API.
    façades / cloisons). Le moteur local garde les portes, issues, cheminements et pictogrammes ;
    les murs du modèle sont ouverts aux portes détectées localement (sinon pièces fermées, ce qui
    bloquerait recalage et trajets).
-2. **Pourquoi Sonnet et pas Haiku.** Essai du 11/12 : Haiku trouve bien la zone, mais les murs
-   restaient ceux du moteur (façades en pointillés manquées). Sonnet 5.5 (effort `high`) trace
-   des murs propres et continus : photo 11 d'E3, 46 murs, quasi toutes les pièces fermées ;
-   E1, façades en pointillés tracées d'un seul trait. Précision de quelques pixels.
+2. **Deux passes, recadrage en pleine résolution.** Claude Haiku trouve le dessin du plan
+   sur la photo réduite (≈ 2 s), puis le dessin est recadré dans l'image de travail (3000 px)
+   et envoyé seul au modèle des murs : ≈ 2 fois plus de détail que la photo entière réduite.
+   Essai du 11/12 : sur la photo entière, Sonnet 5.5 dessinait une grille de cloisons
+   inventée sur E1 ; sur le recadrage, les murs suivent le dessin (photo 11 d'E3 quasi
+   complète).
+   **Modèle des murs : Claude Opus 5.5** (effort `high`). Sur E1, il suit les façades en
+   biais là où Sonnet 5.5 trace une diagonale fausse (`docs/demo/lecture-ia-e1-2e-sonnet-vs-opus.jpg`).
+   Sonnet reste possible (une constante, `WALLS_MODEL`) : 2 fois plus rapide et moins cher.
 3. **Optionnelle et désactivée par défaut.** Activée en saisissant une clé d'API Anthropic dans
    le menu (« Lecture IA »), stockée dans le navigateur de la tablette uniquement.
 4. **Jamais bloquante.** Sans clé, sans réseau, après 90 s, refus ou réponse invraisemblable,
    l'application garde la détection locale et le signale par un message. L'appel part en
    parallèle de la détection locale.
-5. **Modèle :** `claude-sonnet-5-5`, effort `high`, sortie JSON contrainte, repli serveur en cas
-   de refus (`fallbacks: "default"`). ≈ 0,02 $ et 7 à 12 s par photo (image réduite à 1568 px).
+5. **Coût et durée :** ≈ 0,07 $ et 20 à 30 s par photo (Haiku ≈ 0,001 $ + Opus ≈ 0,07 $),
+   sortie JSON contrainte, repli serveur en cas de refus (`fallbacks: "default"`) pour Opus.
 
 ## Pourquoi en ligne est acceptable ici
 

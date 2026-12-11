@@ -223,7 +223,7 @@ export async function importFile(file: File): Promise<void> {
     let readWalls: ReadWall[] | undefined;
     const readTimings: { step: string; ms: number }[] = [];
     if (reading) {
-      ui().set({ busy: "Lecture du plan par l'IA en ligne (≈ 10 s)…" });
+      ui().set({ busy: "Lecture du plan par l'IA en ligne (≈ 30 s)…" });
       const read = await reading;
       readTimings.push({ step: read.reason ? "ia-plan (échec)" : "ia-plan", ms: read.ms });
       if (read.reason) {
