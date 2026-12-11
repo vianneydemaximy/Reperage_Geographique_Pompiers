@@ -47,7 +47,8 @@ import { groupUnidentified, type WizardStep } from "../domain/wizard";
 import * as store from "../services/db";
 import { downloadBlob, slugify } from "../services/download";
 import * as pipeline from "../services/pipeline";
-import { getReaderKey, readDrawingZone } from "../services/planReader";
+import { getReaderKey, readPlan } from "../services/planReader";
+import type { ReadWall } from "../domain/planReading";
 import {
   addElement,
   removeElements,
@@ -212,18 +213,25 @@ export async function importFile(file: File): Promise<void> {
     const t0 = performance.now();
     ui().set({ busy: "Décodage de l'image…", timings: [] });
     const { source, timings } = await pipeline.importFile(file, page);
+    // Lecture en ligne (ADR 0029), lancée en parallèle de la détection locale : la zone du
+    // dessin et les murs du modèle remplacent ceux détectés localement.
+    const key = getReaderKey();
+    const reading = key ? readPlan(source.raster, key) : null;
     ui().set({ busy: "Détection des coins du plan…" });
     const det = await pipeline.detectCorners(source);
-    // Lecture en ligne (ADR 0029) : remplace la zone du dessin détectée localement.
     let drawing = det.drawing;
+    let readWalls: ReadWall[] | undefined;
     const readTimings: { step: string; ms: number }[] = [];
-    const key = getReaderKey();
-    if (key) {
-      ui().set({ busy: "Lecture du plan par l'IA (en ligne)…" });
-      const read = await readDrawingZone(source.raster, key);
-      readTimings.push({ step: read.drawing ? "ia-zone" : "ia-zone (échec)", ms: read.ms });
-      if (read.drawing) drawing = read.drawing;
-      else ui().notify(`Lecture IA indisponible (${read.reason}) : détection locale utilisée.`);
+    if (reading) {
+      ui().set({ busy: "Lecture du plan par l'IA en ligne (≈ 10 s)…" });
+      const read = await reading;
+      readTimings.push({ step: read.reason ? "ia-plan (échec)" : "ia-plan", ms: read.ms });
+      if (read.reason) {
+        ui().notify(`Lecture IA indisponible (${read.reason}) : détection locale utilisée.`);
+      } else {
+        drawing = read.drawing ?? drawing;
+        readWalls = read.walls.length ? read.walls : undefined;
+      }
     }
     ui().setWork(levelId, {
       ...emptyWork(),
@@ -231,6 +239,7 @@ export async function importFile(file: File): Promise<void> {
       source,
       corners: det.corners,
       drawing,
+      readWalls,
       cornerConfidence: det.confidence,
     });
     ui().set({ timings: [...timings, ...det.timings, ...readTimings] });
@@ -479,6 +488,7 @@ export async function applyCorners(
       work.preprocess,
       (busy) => ui().set({ busy }),
       work.drawing,
+      work.readWalls,
     );
     const lost = !res.move && level.elements.some((e) => e.status !== "auto");
     plan().commit((b) => placeProcessedLevel(b, res.level, res.move));

@@ -1,4 +1,4 @@
-# ADR 0029 — Lecture du plan par une IA en ligne (Claude Haiku), optionnelle
+# ADR 0029 — Lecture du plan par une IA en ligne (Claude Sonnet), optionnelle
 
 **Statut :** proposé (11 décembre 2026), à valider par l'équipe. Assouplit la règle « hors ligne
 d'abord » de `CLAUDE.md` pour une seule étape, sans la supprimer.
@@ -23,16 +23,21 @@ faite par une seule personne, Claude évalué via Claude Code et non via l'API.
 
 ## Décision
 
-1. **Partage des rôles.** Le modèle en ligne ne donne que le rectangle du dessin (sans titre,
-   légende, consignes ni logos). Les murs, portes et issues restent tracés par le moteur local,
-   uniquement dans ce rectangle (mécanisme existant `drawing` → `zone`).
-2. **Optionnelle et désactivée par défaut.** Activée en saisissant une clé d'API Anthropic dans
+1. **Partage des rôles.** Le modèle en ligne donne la zone du dessin **et les murs** (segments,
+   façades / cloisons). Le moteur local garde les portes, issues, cheminements et pictogrammes ;
+   les murs du modèle sont ouverts aux portes détectées localement (sinon pièces fermées, ce qui
+   bloquerait recalage et trajets).
+2. **Pourquoi Sonnet et pas Haiku.** Essai du 11/12 : Haiku trouve bien la zone, mais les murs
+   restaient ceux du moteur (façades en pointillés manquées). Sonnet 5.5 (effort `high`) trace
+   des murs propres et continus : photo 11 d'E3, 46 murs, quasi toutes les pièces fermées ;
+   E1, façades en pointillés tracées d'un seul trait. Précision de quelques pixels.
+3. **Optionnelle et désactivée par défaut.** Activée en saisissant une clé d'API Anthropic dans
    le menu (« Lecture IA »), stockée dans le navigateur de la tablette uniquement.
-3. **Jamais bloquante.** Sans clé, sans réseau, après 20 s, refus ou réponse invraisemblable
-   (moins de 4 % ou plus de 95 % de l'image), l'application garde la détection locale et le
-   signale par un message.
-4. **Modèle :** `claude-haiku-5-5`, effort bas, sortie JSON contrainte. Coût ≈ 0,002 $ par
-   photo (image réduite à 1568 px), un plan étant numérisé une fois par bâtiment.
+4. **Jamais bloquante.** Sans clé, sans réseau, après 90 s, refus ou réponse invraisemblable,
+   l'application garde la détection locale et le signale par un message. L'appel part en
+   parallèle de la détection locale.
+5. **Modèle :** `claude-sonnet-5-5`, effort `high`, sortie JSON contrainte, repli serveur en cas
+   de refus (`fallbacks: "default"`). ≈ 0,02 $ et 7 à 12 s par photo (image réduite à 1568 px).
 
 ## Pourquoi en ligne est acceptable ici
 
@@ -53,6 +58,8 @@ faite par une seule personne, Claude évalué via Claude Code et non via l'API.
   incertain avant l'échéance. Les plans validés par le COS avec l'aide du modèle sont en revanche
   des annotations : ils pourront servir à entraîner plus tard un petit modèle local, qui
   remplacerait l'appel en ligne (voie vers le tout hors ligne).
+- **Haiku pour la zone seule** (première version) : zone correcte mais murs inchangés, donc
+  peu de différence visible.
 - **Modèle de vision local (Qwen3-VL 8B)** : bon sur la zone, mais ≈ 3 min par photo sur un
   Mac et plus de 5 Go : trop lourd pour une tablette aujourd'hui.
 
@@ -61,7 +68,10 @@ faite par une seule personne, Claude évalué via Claude Code et non via l'API.
 - Nouvelle dépendance `@anthropic-ai/sdk` (Apache-2.0), appelée depuis le navigateur
   (`dangerouslyAllowBrowser`) : la clé est visible par qui a la tablette. Pour un déploiement
   réel, passer par un relais du SDIS qui garde la clé.
-- La zone lue n'est pas enregistrée : après redémarrage, « Ajuster les coins » repart de la
-  détection locale.
+- La zone et les murs lus ne sont pas enregistrés à part : après redémarrage, une nouvelle
+  analyse (« Ajuster les coins », prétraitements) repart des murs détectés localement.
+- Les portes restent celles du moteur : là où il n'en trouve pas, les pièces restent fermées
+  (ex. E1 2e étage : 1 porte détectée) ; le COS les ajoute à l'étape Vérification.
 - Code : `apps/tablet/src/domain/planReading.ts` (pur, testé), `src/services/planReader.ts`
-  (appel), branchement dans `importFile`.
+  (appel), branchement dans `importFile` et `processLevel`. Captures :
+  `docs/demo/lecture-ia-photo11.png`, `docs/demo/lecture-ia-e1-2e.png`.

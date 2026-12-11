@@ -1,4 +1,5 @@
 /** État de l'interface (non persistant dans le plan). */
+import type { ReadWall } from "../domain/planReading";
 import { create } from "zustand";
 import { ELEMENT_KINDS, type ElementKind, type Point } from "@reperage/plan-schema";
 import {
@@ -25,6 +26,8 @@ export type LevelWork = {
   corners?: Quad;
   /** Coins du dessin dans la photo : seule cette partie est analysée. */
   drawing?: Quad | undefined;
+  /** Murs lus par l'IA en ligne (px de l'image de travail), à la place des murs détectés. */
+  readWalls?: ReadWall[] | undefined;
   cornerConfidence?: number;
   rectified?: RasterImage;
   preprocessed?: RasterImage;
