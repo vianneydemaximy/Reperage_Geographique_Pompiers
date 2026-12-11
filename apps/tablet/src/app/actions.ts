@@ -47,6 +47,8 @@ import { groupUnidentified, type WizardStep } from "../domain/wizard";
 import * as store from "../services/db";
 import { downloadBlob, slugify } from "../services/download";
 import * as pipeline from "../services/pipeline";
+import { getReaderKey, readPlan } from "../services/planReader";
+import type { ReadGeometry } from "../domain/planReading";
 import {
   addElement,
   removeElements,
@@ -211,17 +213,36 @@ export async function importFile(file: File): Promise<void> {
     const t0 = performance.now();
     ui().set({ busy: "Décodage de l'image…", timings: [] });
     const { source, timings } = await pipeline.importFile(file, page);
+    // Lecture en ligne (ADR 0029), lancée en parallèle de la détection locale : la zone du
+    // dessin et les murs du modèle remplacent ceux détectés localement.
+    const key = getReaderKey();
+    const reading = key ? readPlan(source.raster, key) : null;
     ui().set({ busy: "Détection des coins du plan…" });
     const det = await pipeline.detectCorners(source);
+    let drawing = det.drawing;
+    let read: ReadGeometry | undefined;
+    const readTimings: { step: string; ms: number }[] = [];
+    if (reading) {
+      ui().set({ busy: "Lecture du plan par l'IA en ligne (≈ 40 s)…" });
+      const res = await reading;
+      readTimings.push({ step: res.reason ? "ia-plan (échec)" : "ia-plan", ms: res.ms });
+      if (!res.geometry) {
+        ui().notify(`Lecture IA indisponible (${res.reason}) : détection locale utilisée.`);
+      } else {
+        drawing = res.drawing ?? drawing;
+        read = res.geometry.walls.length ? res.geometry : undefined;
+      }
+    }
     ui().setWork(levelId, {
       ...emptyWork(),
       stage: "corners",
       source,
       corners: det.corners,
-      drawing: det.drawing,
+      drawing,
+      read,
       cornerConfidence: det.confidence,
     });
-    ui().set({ timings: [...timings, ...det.timings] });
+    ui().set({ timings: [...timings, ...det.timings, ...readTimings] });
     if (det.confidence > 0) await applyCorners(levelId, det.corners, t0);
     else ui().set({ busy: null });
   } catch (e) {
@@ -467,6 +488,7 @@ export async function applyCorners(
       work.preprocess,
       (busy) => ui().set({ busy }),
       work.drawing,
+      work.read,
     );
     const lost = !res.move && level.elements.some((e) => e.status !== "auto");
     plan().commit((b) => placeProcessedLevel(b, res.level, res.move));

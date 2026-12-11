@@ -1,4 +1,5 @@
 /** État de l'interface (non persistant dans le plan). */
+import type { ReadGeometry } from "../domain/planReading";
 import { create } from "zustand";
 import { ELEMENT_KINDS, type ElementKind, type Point } from "@reperage/plan-schema";
 import {
@@ -25,6 +26,8 @@ export type LevelWork = {
   corners?: Quad;
   /** Coins du dessin dans la photo : seule cette partie est analysée. */
   drawing?: Quad | undefined;
+  /** Murs et portes lus par l'IA en ligne (px de l'image de travail). */
+  read?: ReadGeometry | undefined;
   cornerConfidence?: number;
   rectified?: RasterImage;
   preprocessed?: RasterImage;
@@ -48,6 +51,8 @@ export type Dialog =
       label: string;
       initial?: string;
       inputMode?: "text" | "decimal";
+      /** Saisie masquée (clé d'API). */
+      secret?: boolean;
       onSubmit: (v: string) => void;
     }
   | { kind: "versions" }
