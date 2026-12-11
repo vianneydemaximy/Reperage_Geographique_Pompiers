@@ -20,7 +20,8 @@ Le reste du moteur ne change pas (demande de Vianney). Aucun apprentissage, aucu
 1. **Tirets raccordés** (`steps/dashes.ts`) : avant le filtre des petites composantes, les
    taches allongées et courtes (≤ L), alignées sur leur axe, de taille voisine, en chaîne d'au
    moins 3, sont reliées en trait continu. Seulement pour les murs : la zone et les portes
-   gardent la binarisation d'origine.
+   gardent la binarisation d'origine. Un tiret vu par les deux passes de
+   recherche n'est compté qu'une fois : il faut bien 3 tirets distincts.
 2. **Cloisons accrochées** (`wall-clean.ts`) : un trait fin et court dont une extrémité touche un
    mur gardé est une cloison (le mobilier flotte dans la pièce). Il est rendu, de proche en
    proche, après un test d'isolement s'il est court (< 1,5 L). C'est la piste de Vianney :

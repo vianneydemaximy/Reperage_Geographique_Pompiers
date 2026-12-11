@@ -92,6 +92,23 @@ export function dashesFromLabels(
   return out;
 }
 
+/**
+ * Réunit les tirets de deux passes sur la même image. Un tiret vu par les deux passes n'est
+ * compté qu'une fois : sinon deux tirets formeraient une chaîne de quatre et passeraient
+ * `MIN_CHAIN`. Même tiret = centres plus proches qu'une demi-longueur (deux tirets distincts
+ * sont séparés d'au moins une longueur).
+ */
+export function mergeDashes(first: Dash[], second: Dash[]): Dash[] {
+  const extra = second.filter((d) =>
+    first.every(
+      (f) =>
+        Math.hypot(d.center[0] - f.center[0], d.center[1] - f.center[1]) >=
+        Math.max(d.length, f.length) / 2,
+    ),
+  );
+  return [...first, ...extra];
+}
+
 /** Liens entre tirets alignés ; seules les chaînes d'au moins `MIN_CHAIN` tirets sont gardées. */
 export function linkDashes(dashes: Dash[]): DashLink[] {
   const cos = Math.cos((MAX_ANGLE_DEG * Math.PI) / 180);

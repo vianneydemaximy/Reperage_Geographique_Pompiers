@@ -13,7 +13,7 @@
 import { createAutoElement, type PlanElement, type Point } from "@reperage/plan-schema";
 import { matFromRaster, withMats, type CV, type Mat } from "../cv/opencv";
 import type { RasterImage } from "../types";
-import { dashesFromLabels, drawLinks, linkDashes, type Dash } from "./dashes";
+import { dashesFromLabels, drawLinks, linkDashes, mergeDashes, type Dash } from "./dashes";
 import { cleanWalls, type BinaryMask } from "./wall-clean";
 
 export type WallDetectionOptions = {
@@ -143,7 +143,7 @@ export function wallParams(
  * trait continu avant le filtre des petites composantes, qui les effacerait (`dashes.ts`).
  */
 function bridgeDashes(cv: CV, t: <M>(m: M) => M, bin: Mat, maxSide: number, minDash: number): void {
-  const dashes = smallDashes(cv, t, bin, maxSide, minDash);
+  let dashes = smallDashes(cv, t, bin, maxSide, minDash);
   // Un tiret collé à une cloison fine forme avec elle une tache non allongée : on cherche
   // aussi les tirets dans le masque des seuls traits épais (ouverture carrée).
   const k = Math.round(minDash * 0.5);
@@ -151,7 +151,7 @@ function bridgeDashes(cv: CV, t: <M>(m: M) => M, bin: Mat, maxSide: number, minD
     const thick = t(new cv.Mat());
     const kernel = t(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(k, k)));
     cv.morphologyEx(bin, thick, cv.MORPH_OPEN, kernel);
-    dashes.push(...smallDashes(cv, t, thick, maxSide, minDash));
+    dashes = mergeDashes(dashes, smallDashes(cv, t, thick, maxSide, minDash));
   }
   drawLinks(bin.data as Uint8Array, bin.cols, bin.rows, linkDashes(dashes));
 }

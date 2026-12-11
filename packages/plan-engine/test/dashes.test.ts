@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashesFromLabels, drawLinks, linkDashes } from "../src/steps/dashes";
+import { dashesFromLabels, drawLinks, linkDashes, mergeDashes } from "../src/steps/dashes";
 
 /** Image d'étiquettes W×H ; `rect` pose une composante. */
 function labels(w: number, h: number) {
@@ -38,6 +38,23 @@ describe("murs en tirets", () => {
     lab.rect(20, 28, 20, 6);
     lab.rect(60, 28, 20, 6);
     expect(linkDashes(dashesFromLabels(lab.data, 200, lab.n, () => true, 4))).toHaveLength(0);
+  });
+
+  it("deux tirets vus par les deux passes ne font toujours pas un mur", () => {
+    const lab = labels(200, 60);
+    lab.rect(20, 28, 20, 6);
+    lab.rect(60, 28, 20, 6);
+    const dashes = dashesFromLabels(lab.data, 200, lab.n, () => true, 4);
+    const merged = mergeDashes(dashes, dashes);
+    expect(merged).toHaveLength(2);
+    expect(linkDashes(merged)).toHaveLength(0);
+  });
+
+  it("un tiret vu seulement par la seconde passe complète la chaîne", () => {
+    const lab = labels(200, 60);
+    for (let k = 0; k < 3; k++) lab.rect(20 + k * 40, 28, 20, 6);
+    const [a, b, c] = dashesFromLabels(lab.data, 200, lab.n, () => true, 4);
+    expect(linkDashes(mergeDashes([a!, b!], [b!, c!]))).toHaveLength(2);
   });
 
   it("des lettres décalées ou de tailles variées ne sont pas reliées", () => {
