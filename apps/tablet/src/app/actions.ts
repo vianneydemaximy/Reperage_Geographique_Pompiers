@@ -47,6 +47,7 @@ import { groupUnidentified, type WizardStep } from "../domain/wizard";
 import * as store from "../services/db";
 import { downloadBlob, slugify } from "../services/download";
 import * as pipeline from "../services/pipeline";
+import { getReaderKey, readDrawingZone } from "../services/planReader";
 import {
   addElement,
   removeElements,
@@ -213,15 +214,26 @@ export async function importFile(file: File): Promise<void> {
     const { source, timings } = await pipeline.importFile(file, page);
     ui().set({ busy: "Détection des coins du plan…" });
     const det = await pipeline.detectCorners(source);
+    // Lecture en ligne (ADR 0029) : remplace la zone du dessin détectée localement.
+    let drawing = det.drawing;
+    const readTimings: { step: string; ms: number }[] = [];
+    const key = getReaderKey();
+    if (key) {
+      ui().set({ busy: "Lecture du plan par l'IA (en ligne)…" });
+      const read = await readDrawingZone(source.raster, key);
+      readTimings.push({ step: read.drawing ? "ia-zone" : "ia-zone (échec)", ms: read.ms });
+      if (read.drawing) drawing = read.drawing;
+      else ui().notify(`Lecture IA indisponible (${read.reason}) : détection locale utilisée.`);
+    }
     ui().setWork(levelId, {
       ...emptyWork(),
       stage: "corners",
       source,
       corners: det.corners,
-      drawing: det.drawing,
+      drawing,
       cornerConfidence: det.confidence,
     });
-    ui().set({ timings: [...timings, ...det.timings] });
+    ui().set({ timings: [...timings, ...det.timings, ...readTimings] });
     if (det.confidence > 0) await applyCorners(levelId, det.corners, t0);
     else ui().set({ busy: null });
   } catch (e) {

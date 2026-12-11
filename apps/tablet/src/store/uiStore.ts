@@ -48,6 +48,8 @@ export type Dialog =
       label: string;
       initial?: string;
       inputMode?: "text" | "decimal";
+      /** Saisie masquée (clé d'API). */
+      secret?: boolean;
       onSubmit: (v: string) => void;
     }
   | { kind: "versions" }

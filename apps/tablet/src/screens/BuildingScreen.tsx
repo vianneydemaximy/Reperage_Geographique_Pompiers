@@ -34,6 +34,7 @@ import { TrackingPanel } from "../components/TrackingPanel";
 import { ViewControls } from "../components/ViewControls";
 import { usePlanStore } from "../store/planStore";
 import { useTrackingStore } from "../store/trackingStore";
+import { getReaderKey, setReaderKey } from "../services/planReader";
 import { useUiStore } from "../store/uiStore";
 import { Icon } from "../components/Icon";
 import { wizardStep } from "../domain/wizard";
@@ -288,6 +289,27 @@ export function BuildingScreen() {
               </button>
               <button className="btn" onClick={exportAnnotation} disabled={!level?.source}>
                 Exporter comme annotation (évaluation)
+              </button>
+              <button
+                className="btn"
+                onClick={() =>
+                  ui.set({
+                    dialog: {
+                      kind: "prompt",
+                      title: "Lecture du plan par l'IA (en ligne)",
+                      label:
+                        "Clé d'API Anthropic. Avec une clé, la photo est envoyée à Claude Haiku pour repérer le dessin du plan ; sans réseau, la détection locale prend le relais. Laisser vide pour désactiver.",
+                      initial: getReaderKey(),
+                      secret: true,
+                      onSubmit: (v) => {
+                        setReaderKey(v);
+                        ui.notify(v.trim() ? "Lecture IA activée." : "Lecture IA désactivée.");
+                      },
+                    },
+                  })
+                }
+              >
+                Lecture IA : {getReaderKey() ? "activée" : "désactivée"}
               </button>
               <button
                 className="btn"

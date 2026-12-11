@@ -3,7 +3,8 @@
 ## Règles absolues
 
 - **Ne jamais modifier, déplacer ni renommer les fichiers de `plans/`.**
-- Hors ligne d'abord : aucune dépendance réseau dans la chaîne photo → plan. Pas d'API d'IA payante.
+- Hors ligne d'abord : la chaîne photo → plan doit fonctionner sans réseau. Seule exception :
+  la lecture optionnelle de la zone du dessin par une IA en ligne (ADR 0029), jamais bloquante.
 - Vérifier la licence de toute nouvelle dépendance, modèle ou jeu de données (dépôt public).
   Interdits sans ADR : AGPL/GPL (ex. Ultralytics YOLO), données non commerciales (CubiCasa5K
   seulement pour la recherche).
