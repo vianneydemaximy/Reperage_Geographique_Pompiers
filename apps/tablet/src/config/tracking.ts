@@ -91,6 +91,26 @@ export const TRACKING_CONFIG = {
   /** Rayon d'une ouverture apprise : on la franchit ensuite librement (m). */
   learnedOpeningRadiusM: 1.2,
 
+  // ------------------------------------------- Recalage du cap sur les murs
+  /**
+   * Le cap 0° du pied est celui de son allumage : il n'est pas exactement celui de
+   * la flèche d'entrée. Sur une ligne droite le long d'un couloir, on tourne
+   * l'orientation du binôme pour que sa marche suive l'axe des murs voisins
+   * (jauge « Orientation » réglée automatiquement). Inactif si le recalage sur
+   * les murs l'est (plan sans échelle étalonnée). Voir domain/headingAlign.ts.
+   */
+  wallHeadingAlign: true,
+  /** Longueur minimale (m) d'une ligne droite pour en déduire le cap. */
+  alignMinLegM: 6,
+  /** Écart maximal (m) à la droite pour qu'un trajet compte comme « droit ». */
+  alignMaxDevM: 0.6,
+  /** Rayon de recherche des murs autour de la ligne droite (m). */
+  alignWallRadiusM: 3,
+  /** Correction maximale (degrés) : au-delà, on ne devine pas quel mur est suivi. */
+  alignMaxCorrectionDeg: 20,
+  /** Écart minimal (degrés) pour corriger : en dessous, c'est du bruit de pas. */
+  alignDeadbandDeg: 3,
+
   // ------------------------------------------------------- Passerelle
   /** Débit du port série de la passerelle (passerelle.ino). */
   baudRate: 115200,

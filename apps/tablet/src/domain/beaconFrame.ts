@@ -200,6 +200,26 @@ export function recalibrate(
 }
 
 /**
+ * Nouvelle orientation du binôme sans déplacer son point actuel `p` (repère du
+ * pied) : le trajet passé pivote autour de lui, le point affiché ne saute pas.
+ * Sert au recalage automatique du cap en cours de route.
+ */
+export function withRotation(
+  p: Point,
+  cal: TeamCalibration,
+  f: PlanFrame,
+  rotationDeg: number,
+): TeamCalibration {
+  const shown = beaconToPlan(p, cal, f);
+  const next = { ...cal, rotationDeg };
+  const moved = beaconToPlan(p, next, f);
+  return {
+    ...next,
+    offset: [cal.offset[0] + shown[0] - moved[0], cal.offset[1] + shown[1] - moved[1]],
+  };
+}
+
+/**
  * « Engager » : la position actuelle du pied devient l'entrée. La correction
  * d'orientation est gardée : elle dépend du pied, pas de l'endroit.
  */

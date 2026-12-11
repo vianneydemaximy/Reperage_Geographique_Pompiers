@@ -17,6 +17,7 @@ import {
   planFrameFor,
   recalibrate,
   relativeElevation,
+  withRotation,
   uncertaintyRadius,
   type PlanFrame,
 } from "../domain/beaconFrame";
@@ -28,6 +29,7 @@ import {
   snapUnavailableReason,
   type LevelGeometry,
 } from "../domain/mapMatching";
+import { straightLegEnding, wallHeadingCheck } from "../domain/headingAlign";
 import { matchStep as particleStep } from "../domain/particleFilter";
 import { planScenarios } from "../domain/planWalk";
 import { parseTelemetryLine } from "../domain/telemetry";
@@ -76,6 +78,8 @@ let rawLog: { at: number; line: string }[] = [];
 const MAX_RAW_LINES = 50_000;
 /** Binômes déjà signalés pour « Montée d'1 étage » depuis le dernier engagement. */
 const climbedFloorAnnounced = new Set<string>();
+/** Instant (ms) à partir duquel chercher la prochaine ligne droite d'un binôme (recalage du cap). */
+const alignedAt = new Map<string, number>();
 
 // ---------------------------------------------------------------------------
 // Lecture des trames
@@ -225,6 +229,7 @@ function filterTeam(id: string, level: Level, raw: Point, now: number) {
 
 /** Oublie le recalage d'un binôme (après un calage manuel ou un changement d'étage). */
 function resetMatching(id: string) {
+  alignedAt.set(id, Date.now());
   const { [id]: _walls, ...matching } = tk().matching;
   const { [id]: _filter, ...particles } = tk().particles;
   tk().set({ matching, particles });
@@ -267,6 +272,41 @@ function soundFor(events: TrackingEvent[]) {
   else if (levels.has("warn")) playSound("warn");
 }
 
+/**
+ * Recalage du cap sur les murs : sur une ligne droite assez longue, l'orientation
+ * du binôme est tournée pour que sa marche suive l'axe des murs voisins. Le point
+ * affiché ne bouge pas (le trajet passé pivote autour de lui). Voir domain/headingAlign.ts.
+ */
+function alignHeadingOnWalls(id: string, now: number) {
+  if (!TRACKING_CONFIG.wallHeadingAlign) return;
+  const team = teamOf(id);
+  const levelId = team ? teamLevelId(team) : null;
+  const level = plan().building?.levels.find((l) => l.id === levelId);
+  if (!team || !level || snapReasonFor(level)) return;
+  const since = alignedAt.get(id) ?? 0;
+  const points = team.trail.filter((t) => t.levelId === level.id && t.at > since).map((t) => t.p);
+  const leg = straightLegEnding(points, TRACKING_CONFIG);
+  if (!leg) return;
+  const cal = calOf(id);
+  const frame = frameForLevel(level);
+  const { lengthM, deltaDeg } = wallHeadingCheck(level, leg, cal, frame, TRACKING_CONFIG);
+  if (lengthM < TRACKING_CONFIG.alignMinLegM) return; // ligne encore trop courte : on attend
+  // Ligne droite évaluée : la suivante est jugée à part, corrigée ou non.
+  alignedAt.set(id, now);
+  if (deltaDeg === null) return;
+  const rotationDeg = Math.max(-180, Math.min(180, cal.rotationDeg + deltaDeg));
+  tk().set({
+    calibrations: {
+      ...tk().calibrations,
+      [id]: withRotation(team.position, cal, frame, rotationDeg),
+    },
+  });
+  journal(
+    id,
+    `Cap recalé sur les murs (${deltaDeg > 0 ? "+" : ""}${deltaDeg.toFixed(0)}°, ligne droite de ${lengthM.toFixed(0)} m)`,
+  );
+}
+
 function handleLine(line: string) {
   const now = Date.now();
   if (rawLog.length < MAX_RAW_LINES) rawLog.push({ at: now, line });
@@ -287,6 +327,7 @@ function handleLine(line: string) {
     const entrance = plan().building?.referenceEntrance;
     if (!tk().placingStart && tk().autoEngage && team && !tk().calibrations[msg.id]) {
       climbedFloorAnnounced.delete(msg.id);
+      alignedAt.set(msg.id, now);
       tk().set({
         calibrations: {
           ...tk().calibrations,
@@ -309,6 +350,7 @@ function handleLine(line: string) {
         });
       }
     }
+    alignHeadingOnWalls(msg.id, now);
     matchTeam(msg.id, now);
   } else {
     // Victime : on retient la position affichée (recalée) du binôme à cet instant.
@@ -345,6 +387,7 @@ function tick() {
 function resetSession() {
   rawLog = [];
   climbedFloorAnnounced.clear();
+  alignedAt.clear();
   tk().set({
     tracking: EMPTY_TRACKING,
     calibrations: {},
@@ -584,6 +627,7 @@ export function placeStartAt(p: Point, level: Level): void {
   const teamLevels = { ...st.teamLevels };
   const now = Date.now();
   climbedFloorAnnounced.clear();
+  alignedAt.clear();
   for (const team of Object.values(st.tracking.teams)) {
     calibrations[team.id] = engageAt(
       team.position,

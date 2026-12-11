@@ -66,13 +66,15 @@ Dans le mode **📡 Suivi**, la partie « Test de récupération de données » 
 
 ## Format des messages
 
-**LoRa** (17 octets) : `magic 0xB5, type (1 = position, 2 = victime), id, seq, ttl, etat, etage, bat, x_dm, y_dm, pas, piedOK`. Envoi toutes les 2 s, et 3 fois pour une alarme ou une victime.
+**LoRa** (17 octets) : `magic 0xB5, type (1 = position, 2 = victime), id, seq, ttl, etat, etage, bat, x_dm, y_dm, z_dm, pas, piedOK`. Envoi toutes les 2 s, et 3 fois pour une alarme ou une victime.
+
+⚠️ Le pied, la ceinture et la passerelle doivent avoir la même version du format : téléversez les trois ensemble après un changement, sinon les messages sont ignorés sans erreur.
 
 **Passerelle → site** (une ligne JSON par message, 115200 bauds) :
 
 ```json
-{"id":"B1","x":12.4,"y":-3.1,"etage":0,"etat":"NORMAL","bat":100,"rssi":-41,"snr":12,"pas":48,"pied":1,"seq":57,"sauts":0}
-{"id":"B1","type":"VICTIME","x":12.4,"y":-3.1,"etage":0,"sauts":1}
+{"id":"B1","x":12.4,"y":-3.1,"z":0.0,"etage":0,"etat":"NORMAL","bat":100,"rssi":-41,"snr":12,"pas":48,"pied":1,"seq":57,"sauts":0}
+{"id":"B1","type":"VICTIME","x":12.4,"y":-3.1,"z":0.0,"etage":0,"sauts":1}
 ```
 
 États : `NORMAL`, `PREALARME`, `ALARME`, `DETRESSE`.
@@ -83,4 +85,4 @@ LoRa 869,525 MHz (sous-bande 869,4–869,65 MHz), SF7, BW 125 kHz, 16 dBm. Envir
 
 ## Limites actuelles
 
-Étage fixé à 0 (détection des escaliers à venir), batterie affichée à 100 % (mesure à venir), longueur de pas à calibrer.
+Élévation estimée par les accéléromètres du pied (pas de baromètre), non validée en escaliers ; batterie affichée à 100 % (mesure à venir), longueur de pas à calibrer.
