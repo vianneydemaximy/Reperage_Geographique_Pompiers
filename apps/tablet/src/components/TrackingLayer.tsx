@@ -11,6 +11,7 @@ import {
   DEFAULT_CALIBRATION,
   beaconToPlan,
   headingToPlan,
+  relativeElevation,
   uncertaintyRadius,
 } from "../domain/beaconFrame";
 import { isAlarm, resolveLevel, type Team } from "../domain/tracking";
@@ -258,6 +259,10 @@ export function TrackingLayer({
         const stale = tracking.stale.includes(t.id);
         const color = stale ? STALE_COLOR : teamColor(t);
         const halo = uncertaintyRadius(t.distance, calOf(t.id), TRACKING_CONFIG);
+        const relZ = relativeElevation(t.elevation, calOf(t.id));
+        const climbedOneFloor =
+          (relZ !== null && relZ >= TRACKING_CONFIG.floorClimbThresholdM) ||
+          (relZ === null && t.beaconFloor >= 1);
         const alarmed = t.state !== "NORMAL";
         const unacked = isAlarm(t.state) && acked[t.id] !== t.stateSince;
         const stateColor = STATE_COLORS[t.state];
@@ -344,6 +349,20 @@ export function TrackingLayer({
                   strokeWidth={sym * 0.12}
                 >
                   {t.id} · {stale ? "SANS NOUVELLES" : STATE_TAG[t.state]}
+                </text>
+              )}
+              {climbedOneFloor && (
+                <text
+                  y={r * 2.8}
+                  fontSize={sym * 0.42}
+                  fontWeight={700}
+                  fill={color}
+                  textAnchor="middle"
+                  paintOrder="stroke"
+                  stroke="#fff"
+                  strokeWidth={sym * 0.12}
+                >
+                  Montée d'1 étage
                 </text>
               )}
             </g>

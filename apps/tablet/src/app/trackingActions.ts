@@ -16,6 +16,7 @@ import {
   engageAt,
   planFrameFor,
   recalibrate,
+  relativeElevation,
   uncertaintyRadius,
   type PlanFrame,
 } from "../domain/beaconFrame";
@@ -73,6 +74,8 @@ let ticker: ReturnType<typeof setInterval> | null = null;
 /** Lignes brutes de la session (export) ; hors store car jamais affichées. */
 let rawLog: { at: number; line: string }[] = [];
 const MAX_RAW_LINES = 50_000;
+/** Binômes déjà signalés pour « Montée d'1 étage » depuis le dernier engagement. */
+const climbedFloorAnnounced = new Set<string>();
 
 // ---------------------------------------------------------------------------
 // Lecture des trames
@@ -279,12 +282,33 @@ function handleLine(line: string) {
   const { state, events } = applyMessage(st.tracking, msg, now, levelOf, TRACKING_CONFIG);
   st.set({ tracking: state, linesReceived: st.linesReceived + 1, lastLineAt: now, now });
   if (msg.type === "position") {
-    // Après une réinitialisation, le binôme est considéré au point de départ.
+    // Dès qu'un point de départ est posé, la 1re trame d'un binôme est engagée sur ce point.
     const team = state.teams[msg.id];
-    if (tk().autoEngage && team && !tk().calibrations[msg.id])
+    const entrance = plan().building?.referenceEntrance;
+    if (!tk().placingStart && tk().autoEngage && team && !tk().calibrations[msg.id]) {
+      climbedFloorAnnounced.delete(msg.id);
       tk().set({
-        calibrations: { ...tk().calibrations, [msg.id]: engageAt(team.position, team.distance) },
+        calibrations: {
+          ...tk().calibrations,
+          [msg.id]: engageAt(team.position, team.distance, 0, team.elevation ?? 0),
+        },
+        ...(entrance && !tk().teamLevels[msg.id]
+          ? { teamLevels: { ...tk().teamLevels, [msg.id]: entrance.levelId } }
+          : {}),
       });
+    }
+    if (team && !tk().placingStart) {
+      const relZ = relativeElevation(team.elevation, calOf(msg.id));
+      const climbed =
+        (relZ !== null && relZ >= TRACKING_CONFIG.floorClimbThresholdM) ||
+        (relZ === null && team.beaconFloor >= 1);
+      if (climbed && !climbedFloorAnnounced.has(msg.id)) {
+        climbedFloorAnnounced.add(msg.id);
+        tk().set({
+          tracking: logEvent(tk().tracking, msg.id, "info", "Montée d'1 étage", now),
+        });
+      }
+    }
     matchTeam(msg.id, now);
   } else {
     // Victime : on retient la position affichée (recalée) du binôme à cet instant.
@@ -320,6 +344,7 @@ function tick() {
 
 function resetSession() {
   rawLog = [];
+  climbedFloorAnnounced.clear();
   tk().set({
     tracking: EMPTY_TRACKING,
     calibrations: {},
@@ -429,7 +454,11 @@ export async function connectGateway(): Promise<void> {
   source = next;
   capture = nextCapture;
   capture.activate();
-  tk().set({ source: "serial" });
+  tk().set({
+    source: "serial",
+    autoEngage: true,
+    placingStart: !plan().building?.referenceEntrance,
+  });
   startTicker();
 }
 
@@ -462,10 +491,11 @@ export function engageTeam(id: string): void {
   const st = tk();
   const teamLevels = { ...st.teamLevels };
   if (b?.referenceEntrance) teamLevels[id] = b.referenceEntrance.levelId;
+  climbedFloorAnnounced.delete(id);
   st.set({
     calibrations: {
       ...st.calibrations,
-      [id]: engageAt(team.position, team.distance, calOf(id).rotationDeg),
+      [id]: engageAt(team.position, team.distance, calOf(id).rotationDeg, team.elevation ?? 0),
     },
     teamLevels,
   });
@@ -549,8 +579,30 @@ export function resetOperation(): void {
 /** Toucher sur le plan pendant le placement du point de départ. */
 export function placeStartAt(p: Point, level: Level): void {
   setEntranceAt(level, p);
-  // Le repère a changé : on oublie les recalages calculés avec l'ancien.
-  tk().set({ placingStart: false, matching: {}, particles: {} });
+  const st = tk();
+  const calibrations = { ...st.calibrations };
+  const teamLevels = { ...st.teamLevels };
+  const now = Date.now();
+  climbedFloorAnnounced.clear();
+  for (const team of Object.values(st.tracking.teams)) {
+    calibrations[team.id] = engageAt(
+      team.position,
+      team.distance,
+      calOf(team.id).rotationDeg,
+      team.elevation ?? 0,
+    );
+    teamLevels[team.id] = level.id;
+  }
+  // Le repère a changé : on engage les binômes sur ce point et on repart d'un tracé propre.
+  tk().set({
+    calibrations,
+    teamLevels,
+    tracking: clearTrails(st.tracking, now),
+    placingStart: false,
+    autoEngage: true,
+    matching: {},
+    particles: {},
+  });
   journal("Chef", `Point de départ placé (${level.label})`);
 }
 
@@ -652,5 +704,6 @@ export function exportSession(): void {
 /** Passe au suivi ; sans entrée des secours, le prochain toucher du plan la place. */
 export function follow(): void {
   useUiStore.getState().set({ mode: "track", tool: "select", draft: [], selectedId: null });
-  if (!usePlanStore.getState().building?.referenceEntrance) tk().set({ placingStart: true });
+  if (!usePlanStore.getState().building?.referenceEntrance)
+    tk().set({ placingStart: true, autoEngage: true });
 }

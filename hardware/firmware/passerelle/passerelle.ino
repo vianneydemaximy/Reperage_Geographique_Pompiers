@@ -12,7 +12,7 @@ struct __attribute__((packed)) MsgLoRa {
   uint8_t  magic, type, id, seq, ttl, etat;
   int8_t   etage;
   uint8_t  bat;
-  int16_t  x_dm, y_dm;
+  int16_t  x_dm, y_dm, z_dm;
   uint16_t pas;
   uint8_t  piedOK;
 };
@@ -87,11 +87,11 @@ void loop() {
     nbMessages++;
 
     if (m.type == 2) {
-      Serial.printf("{\"id\":\"B%u\",\"type\":\"VICTIME\",\"x\":%.1f,\"y\":%.1f,\"etage\":%d,\"sauts\":%u}\n",
-                    m.id, m.x_dm / 10.0, m.y_dm / 10.0, m.etage, sauts);
+      Serial.printf("{\"id\":\"B%u\",\"type\":\"VICTIME\",\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"etage\":%d,\"sauts\":%u}\n",
+                    m.id, m.x_dm / 10.0, m.y_dm / 10.0, m.z_dm / 10.0, m.etage, sauts);
     } else {
-      Serial.printf("{\"id\":\"B%u\",\"x\":%.1f,\"y\":%.1f,\"etage\":%d,\"etat\":\"%s\",\"bat\":%u,\"rssi\":%d,\"snr\":%d,\"pas\":%u,\"pied\":%u,\"seq\":%u,\"sauts\":%u}\n",
-                    m.id, m.x_dm / 10.0, m.y_dm / 10.0, m.etage, ETAT_JSON[m.etat & 3],
+      Serial.printf("{\"id\":\"B%u\",\"x\":%.1f,\"y\":%.1f,\"z\":%.1f,\"etage\":%d,\"etat\":\"%s\",\"bat\":%u,\"rssi\":%d,\"snr\":%d,\"pas\":%u,\"pied\":%u,\"seq\":%u,\"sauts\":%u}\n",
+                    m.id, m.x_dm / 10.0, m.y_dm / 10.0, m.z_dm / 10.0, m.etage, ETAT_JSON[m.etat & 3],
                     m.bat, r.rssi, r.snr, m.pas, m.piedOK, m.seq, sauts);
     }
   }

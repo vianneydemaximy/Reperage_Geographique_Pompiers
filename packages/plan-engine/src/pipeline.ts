@@ -11,6 +11,8 @@ import {
 import type { CV } from "./cv/opencv";
 import { detectColorElements } from "./steps/colors";
 import { detectDoors } from "./steps/doors";
+import { focusOnRoutes } from "./steps/focus";
+import { corridorPoints } from "./steps/routes";
 import { detectStairPitch } from "./steps/stairs";
 import { downscale, rectify } from "./steps/geometry";
 import { cropRaster, detectDrawingCorners, detectDrawingZone, keepInZone } from "./steps/zone";
@@ -59,7 +61,13 @@ export function analyze(
   if (marker) removeLeaderLine(elements, marker, Math.max(img.width, img.height));
   const zone = timer.measure("zone", () => detectDrawingZone(cv, img));
   const side = Math.max(img.width, img.height);
-  const inDrawing = zone ? keepInZone(elements, zone.rect, side * 0.02) : elements;
+  // Sans zone fiable, les cheminements indiquent où est le dessin (légende et consignes écartées).
+  const routes = zone ? undefined : corridorPoints(img);
+  const inDrawing = zone
+    ? keepInZone(elements, zone.rect, side * 0.02)
+    : routes
+      ? focusOnRoutes(elements, routes, img)
+      : elements;
   const stairPitch = opts.walls ? detectStairPitch(cv, img) : undefined;
   const minConf = opts.minConfidence ?? 0;
   return {

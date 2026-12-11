@@ -27,7 +27,7 @@ import {
   toggleSound,
 } from "../app/trackingActions";
 import { TRACKING_CONFIG } from "../config/tracking";
-import { DEFAULT_CALIBRATION, uncertaintyRadius } from "../domain/beaconFrame";
+import { DEFAULT_CALIBRATION, relativeElevation, uncertaintyRadius } from "../domain/beaconFrame";
 import {
   STATE_LABELS_FR,
   isAlarm,
@@ -319,11 +319,12 @@ function TeamCard({ team: t, building, stage }: { team: Team; building: Building
   );
   const quality = linkQuality(t);
   const unacked = isAlarm(t.state) && st.acked[t.id] !== t.stateSince;
-  const halo = uncertaintyRadius(
-    t.distance,
-    st.calibrations[t.id] ?? DEFAULT_CALIBRATION,
-    TRACKING_CONFIG,
-  );
+  const cal = st.calibrations[t.id] ?? DEFAULT_CALIBRATION;
+  const halo = uncertaintyRadius(t.distance, cal, TRACKING_CONFIG);
+  const relZ = relativeElevation(t.elevation, cal);
+  const climbedOneFloor =
+    (relZ !== null && relZ >= TRACKING_CONFIG.floorClimbThresholdM) ||
+    (relZ === null && t.beaconFloor >= 1);
   const match = shownMatch(st, t.id);
   const correction = match ? Math.hypot(match.correction[0], match.correction[1]) : 0;
   const battery =
@@ -382,6 +383,20 @@ function TeamCard({ team: t, building, stage }: { team: Team; building: Building
           {t.steps} pas · {Math.round(t.distance * TRACKING_CONFIG.distanceScale)} m · ±
           {halo.toFixed(1)} m
         </dd>
+        {(relZ !== null || climbedOneFloor) && (
+          <>
+            <dt>Élévation</dt>
+            <dd>
+              {climbedOneFloor ? (
+                <strong>
+                  Montée d'1 étage{relZ !== null ? ` (+${relZ.toFixed(1)} m)` : ""}
+                </strong>
+              ) : (
+                `${relZ! >= 0 ? "+" : ""}${relZ!.toFixed(1)} m`
+              )}
+            </dd>
+          </>
+        )}
         <dt>Plan</dt>
         <dd>
           {!match

@@ -280,6 +280,7 @@ const KNOWN_FIELDS = new Set([
   "type",
   "etat",
   // Champs facultatifs déjà acceptés par l'app (telemetry.ts).
+  "z",
   "cap",
   "immobile",
   "mpu",
@@ -291,6 +292,7 @@ function checkFrame(c: DataCheck, o: Record<string, unknown>, at: number, cfg: C
   const victim = o.type === "VICTIME";
   const expected = victim ? VICTIM_FIELDS : POSITION_FIELDS;
   const missing = Object.keys(expected).filter((k) => typeof o[k] !== "number");
+  if (o.z !== undefined && typeof o.z !== "number") missing.push("z");
   if (typeof o.id !== "string") missing.push("id");
   if (!victim && typeof o.etat !== "string") missing.push("etat");
   const unknown = Object.keys(o).filter((k) => !KNOWN_FIELDS.has(k));
@@ -304,6 +306,7 @@ function checkFrame(c: DataCheck, o: Record<string, unknown>, at: number, cfg: C
       return typeof v === "number" && (v < min || v > max);
     })
     .map(([k]) => `${k}=${String(o[k])}`);
+  if (typeof o.z === "number" && (o.z < -100 || o.z > 300)) out.push(`z=${String(o.z)}`);
   if (typeof o.id === "string" && !/^B\d+$/.test(o.id)) out.push(`id=${short(o.id)}`);
   if (!victim && typeof o.etat === "string" && !BEACON_STATES.some((s) => s === o.etat))
     out.push(`etat=${short(o.etat)}`);

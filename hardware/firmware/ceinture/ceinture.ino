@@ -22,7 +22,7 @@ struct __attribute__((packed)) MsgLoRa {       // doit rester tout en haut (prot
   uint8_t  magic, type, id, seq, ttl, etat;
   int8_t   etage;
   uint8_t  bat;
-  int16_t  x_dm, y_dm;
+  int16_t  x_dm, y_dm, z_dm;
   uint16_t pas;
   uint8_t  piedOK;
 };
@@ -33,6 +33,7 @@ struct __attribute__((packed)) MessagePied {
   float cap;
   float x;
   float y;
+  float z;
   uint8_t bouge;
 };
 
@@ -66,7 +67,8 @@ Etat etat = NORMAL;
 
 // ----- pied (ESP-NOW) -----
 volatile bool nouveauPied = false;
-MessagePied pied = {0, 0, 0, 0, 0, 0};
+MessagePied pied = {0, 0, 0, 0, 0, 0, 0};
+const float HAUTEUR_ETAGE_M = 3.0f;
 MessagePied recu;
 unsigned long dernierPied = 0;
 int rssiPied = 0;
@@ -127,8 +129,11 @@ void loraRxDone(uint8_t *payload, uint16_t size, int16_t rssi, int8_t snr) {
 MsgLoRa creerMsg(uint8_t type) {
   MsgLoRa m;
   m.magic = 0xB5; m.type = type; m.id = ID_BALISE; m.seq = seqLoRa++; m.ttl = TTL_DEPART;
-  m.etat = etat; m.etage = 0; m.bat = 100;        // etage et batterie : a venir
+  m.etat = etat;
+  m.etage = (int8_t)(pied.z >= 0 ? floor(pied.z / HAUTEUR_ETAGE_M) : -floor((-pied.z) / HAUTEUR_ETAGE_M));
+  m.bat = 100;        // batterie : a venir
   m.x_dm = (int16_t)round(pied.x * 10); m.y_dm = (int16_t)round(pied.y * 10);
+  m.z_dm = (int16_t)round(pied.z * 10);
   m.pas = pied.pas; m.piedOK = piedPerdu ? 0 : 1;
   return m;
 }
@@ -300,7 +305,7 @@ void loop() {
   unsigned long t = millis();
   if (nouveauPied) {
     nouveauPied = false;
-    if (recu.pas != pied.pas) Serial.printf("PAS %u  cap=%5.1f  x=%6.2f  y=%6.2f\n", recu.pas, recu.cap, recu.x, recu.y);
+    if (recu.pas != pied.pas) Serial.printf("PAS %u  cap=%5.1f  x=%6.2f  y=%6.2f  z=%5.2f\n", recu.pas, recu.cap, recu.x, recu.y, recu.z);
     pied = recu;
     dernierPied = t;
   }

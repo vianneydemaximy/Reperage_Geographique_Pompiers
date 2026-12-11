@@ -4,6 +4,7 @@
  * Sert de contrôle à la zone du dessin : une zone qui ne contient pas les cheminements est la
  * légende ou un encadré, pas le plan. Pur (testable sans OpenCV).
  */
+import type { Point } from "@reperage/plan-schema";
 import type { RasterImage } from "../types";
 
 /** Teinte OpenCV 20–90 : jaune-vert (plans Desautel) à vert (plans Sicli). */
@@ -27,10 +28,10 @@ const BAND = 0.85;
 type Rect = [number, number, number, number];
 
 /**
- * Part des cheminements contenue dans un rectangle `[x, y, largeur, hauteur]` (px de `img`).
- * `undefined` si l'image n'a pas de cheminement (le contrôle ne s'applique pas).
+ * Centres (px de `img`) des mailles couvertes par un cheminement ; `undefined` si l'image n'en
+ * a pas d'exploitable (plan sans couleur).
  */
-export function routeCoverage(img: RasterImage): ((rect: Rect) => number) | undefined {
+export function routePoints(img: RasterImage, fill = FILL): Point[] | undefined {
   const side = Math.max(img.width, img.height);
   const c = Math.max(2, Math.round(side * CELL));
   const gw = Math.ceil(img.width / c);
@@ -46,18 +47,70 @@ export function routeCoverage(img: RasterImage): ((rect: Rect) => number) | unde
     }
   }
   const cells = new Uint8Array(gw * gh);
-  for (let i = 0; i < cells.length; i++) cells[i] = count[i]! >= FILL * c * c ? 1 : 0;
+  for (let i = 0; i < cells.length; i++) cells[i] = count[i]! >= fill * c * c ? 1 : 0;
   const kept = withoutBands(cells, gw, gh);
   if (kept.length < MIN_CELLS) return undefined;
-  return ([x, y, w, h]) => {
-    let inside = 0;
-    for (const k of kept) {
-      const cx = ((k % gw) + 0.5) * c;
-      const cy = (Math.floor(k / gw) + 0.5) * c;
-      if (cx >= x && cx <= x + w && cy >= y && cy <= y + h) inside++;
+  return kept.map((k): Point => [((k % gw) + 0.5) * c, (Math.floor(k / gw) + 0.5) * c]);
+}
+
+/** Maille largement verte : un aplat de couloir, pas le bord d'un dessin ou d'un texte. */
+const SOLID_FILL = 0.45;
+/** Bord de l'image (cadre du panneau, mur autour de l'affiche), en part de chaque côté. */
+const BORDER = 0.04;
+/** Écart maximal entre deux mailles d'un même couloir (porte, pictogramme posé dessus). */
+const JOIN = 3.5;
+/** Un amas bien plus petit que le plus grand n'est pas un couloir. */
+const MIN_SHARE = 0.2;
+/** Moins de mailles que ça : pas de couloirs en aplat (plans à cheminements en traits fins). */
+const MIN_CORRIDOR = 25;
+
+/**
+ * Points des couloirs eux-mêmes, pour situer le dessin : aplats pleins, hors du bord de l'image,
+ * regroupés en amas d'une taille suffisante. Plus strict que le contrôle de la zone.
+ */
+export function corridorPoints(img: RasterImage): Point[] | undefined {
+  const bx = img.width * BORDER;
+  const by = img.height * BORDER;
+  const inner = (routePoints(img, SOLID_FILL) ?? []).filter(
+    ([x, y]) => x > bx && x < img.width - bx && y > by && y < img.height - by,
+  );
+  const reach = JOIN * Math.max(2, Math.round(Math.max(img.width, img.height) * CELL));
+  const kept = mainClusters(inner, reach, MIN_SHARE);
+  // Quelques mailles isolées (bords de cartouches) ne situent pas le dessin : on ne filtre pas.
+  return kept.length >= MIN_CORRIDOR ? kept : undefined;
+}
+
+/** Points des amas (voisins à moins de `reach`) d'au moins `share` fois le plus grand. Pur. */
+export function mainClusters(points: Point[], reach: number, share: number): Point[] {
+  const left = new Set(points);
+  const clusters: Point[][] = [];
+  for (const seed of points) {
+    if (!left.delete(seed)) continue;
+    const cluster = [seed];
+    for (const [x, y] of cluster) {
+      for (const q of left) {
+        if (Math.hypot(q[0] - x, q[1] - y) <= reach) {
+          left.delete(q);
+          cluster.push(q);
+        }
+      }
     }
-    return inside / kept.length;
-  };
+    clusters.push(cluster);
+  }
+  const largest = Math.max(0, ...clusters.map((c) => c.length));
+  return clusters.filter((c) => c.length >= share * largest).flat();
+}
+
+/**
+ * Part des cheminements contenue dans un rectangle `[x, y, largeur, hauteur]` (px de `img`).
+ * `undefined` si l'image n'a pas de cheminement (le contrôle ne s'applique pas).
+ */
+export function routeCoverage(img: RasterImage): ((rect: Rect) => number) | undefined {
+  const points = routePoints(img);
+  if (!points) return undefined;
+  return ([x, y, w, h]) =>
+    points.filter(([cx, cy]) => cx >= x && cx <= x + w && cy >= y && cy <= y + h).length /
+    points.length;
 }
 
 /** Mailles vertes, hors plages qui traversent toute l'image (bandeaux). */

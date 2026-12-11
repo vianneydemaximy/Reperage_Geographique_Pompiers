@@ -58,10 +58,12 @@ export const TRACKING_CONFIG = {
   /** Couleurs des trajets, attribuées dans l'ordre d'arrivée des binômes. */
   teamColors: ["#2563eb", "#9333ea", "#db2777", "#ca8a04", "#059669", "#ea580c"],
   /**
-   * Utiliser l'étage envoyé par la balise. false tant que le firmware envoie
-   * toujours 0 : le chef choisit l'étage à la main.
+   * Utiliser l'étage envoyé par la balise. false tant que l'app n'a pas de plans
+   * multi-étages automatiquement associés : le chef choisit l'étage à la main.
    */
   useBeaconFloor: false,
+  /** Élévation relative (m) à partir de laquelle on signale « Montée d'1 étage ». */
+  floorClimbThresholdM: 3,
   /** La batterie envoyée est fiable (le firmware actuel envoie toujours 100). */
   batteryMeasured: false,
 

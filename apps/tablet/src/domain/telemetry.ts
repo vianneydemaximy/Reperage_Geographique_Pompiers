@@ -9,7 +9,7 @@
  * Trame de victime :
  *   {"id":"B1","type":"VICTIME","x":12.4,"y":-3.1,"etage":0,"sauts":1}
  *
- * Champs facultatifs déjà acceptés pour une trame enrichie : `cap` (degrés),
+ * Champs facultatifs déjà acceptés : `z` (élévation en mètres), `cap` (degrés),
  * `immobile` (s), `mpu` (0/1), `batPied` (%), `rssiPied` (dBm).
  */
 import type { Point } from "@reperage/plan-schema";
@@ -23,6 +23,8 @@ export type PositionMessage = {
   id: string;
   /** Position dans le repère du pied (m). */
   position: Point;
+  /** Élévation estimée (m), null si non transmise par le firmware. */
+  elevation: number | null;
   floor: number;
   state: BeaconState;
   /** Batterie de la ceinture (%), null si absente. */
@@ -103,6 +105,7 @@ export function parseTelemetryLine(line: string): TelemetryMessage | null {
     type: "position",
     id,
     position: [x, y],
+    elevation: num(o.z),
     floor,
     state,
     battery: bat === null || bat > 100 ? null : clamp(bat, 0, 100),

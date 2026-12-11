@@ -37,6 +37,8 @@ export type Team = {
   steps: number;
   /** Distance parcourue (m, repère du pied). */
   distance: number;
+  /** Élévation estimée par le pied (m), null si absente de la trame. */
+  elevation: number | null;
   beaconFloor: number;
   battery: number | null;
   rssi: number | null;
@@ -148,6 +150,7 @@ function newTeam(m: PositionMessage, index: number, now: number): Team {
     stateSince: now,
     steps: m.steps,
     distance: 0,
+    elevation: m.elevation,
     beaconFloor: m.floor,
     battery: m.battery,
     rssi: m.rssi,
@@ -223,6 +226,7 @@ function applyPosition(
     stateSince: prev && prev.state === m.state ? prev.stateSince : now,
     steps: m.steps,
     distance: base.distance + (prev ? dist(prev.position, m.position) : 0),
+    elevation: m.elevation ?? base.elevation,
     beaconFloor: m.floor,
     battery: m.battery,
     rssi: m.rssi,

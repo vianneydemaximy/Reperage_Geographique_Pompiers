@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createLevel, createManualElement, type Level, type Point } from "@reperage/plan-schema";
+import {
+  createBuilding,
+  createLevel,
+  createManualElement,
+  type Level,
+  type Point,
+} from "@reperage/plan-schema";
+import { placeStartAt, teamPlanPosition } from "../src/app/trackingActions";
 import { TRACKING_CONFIG } from "../src/config/tracking";
 import {
   DEFAULT_CALIBRATION,
@@ -14,6 +21,8 @@ import {
 import { restartTrail } from "../src/domain/mapMatching";
 import { parseTelemetryLine } from "../src/domain/telemetry";
 import { EMPTY_TRACKING, applyMessage, clearTrails } from "../src/domain/tracking";
+import { usePlanStore } from "../src/store/planStore";
+import { useTrackingStore } from "../src/store/trackingStore";
 
 const DEG = Math.PI / 180;
 const close = (a: Point, b: Point, digits = 6) => {
@@ -167,5 +176,58 @@ describe("réinitialiser le tracé", () => {
     );
     expect(m.trail).toEqual([{ p: [3, 4], at: 7, gap: true }]);
     expect(m.correction).toEqual([0, 1]);
+  });
+});
+
+describe("placement du point de départ en suivi", () => {
+  it("engage les binômes déjà reçus au point touché sans aimanter une porte à 1,5 m", () => {
+    const level: Level = {
+      ...createLevel("RDC", 0),
+      elements: [
+        wall([0, 0], [60, 0]),
+        wall([60, 0], [60, 40]),
+        wall([60, 40], [0, 40]),
+        wall([0, 40], [0, 0]),
+        createManualElement({
+          kind: "door",
+          position: [24.1, 29.8],
+          width: 0.9,
+          angle: 0,
+          swing: "unknown",
+        }),
+      ],
+    };
+    const b = { ...createBuilding("Test"), levels: [level] };
+    usePlanStore.getState().open(b);
+    const tracking = applyMessage(
+      EMPTY_TRACKING,
+      parseTelemetryLine(
+        '{"id":"B1","x":32.4,"y":1.0,"z":0.5,"etage":0,"etat":"NORMAL","bat":100,"rssi":-51,"snr":11,"pas":43,"pied":1,"seq":88,"sauts":0}',
+      )!,
+      1000,
+      () => level.id,
+      TRACKING_CONFIG,
+    ).state;
+    useTrackingStore.getState().set({
+      tracking,
+      calibrations: {},
+      teamLevels: {},
+      placingStart: true,
+      autoEngage: false,
+      matching: {},
+      particles: {},
+    });
+
+    placeStartAt([25.6, 29.8], level);
+
+    const ent = usePlanStore.getState().building?.referenceEntrance;
+    expect(ent?.position).toEqual([25.6, 29.8]);
+    const st = useTrackingStore.getState();
+    expect(st.placingStart).toBe(false);
+    expect(st.autoEngage).toBe(true);
+    expect(st.calibrations.B1?.origin).toEqual([32.4, 1.0]);
+    expect(st.calibrations.B1?.originZ).toBe(0.5);
+    const pos = teamPlanPosition(st.tracking.teams.B1!);
+    close(pos!.p, [25.6, 29.8]);
   });
 });

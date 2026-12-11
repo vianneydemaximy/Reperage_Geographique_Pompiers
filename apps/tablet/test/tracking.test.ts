@@ -8,6 +8,7 @@ import {
   headingToPlan,
   planFrameFor,
   recalibrate,
+  relativeElevation,
   uncertaintyRadius,
   type PlanFrame,
 } from "../src/domain/beaconFrame";
@@ -52,9 +53,10 @@ describe("lecture des trames de la passerelle", () => {
     expect(m).toEqual({ type: "victim", id: "B2", position: [1.5, 2], floor: 0, hops: 1 });
   });
 
-  it("champs enrichis facultatifs (cap, immobilité, capteur de torse)", () => {
-    const m = parseTelemetryLine(LINE.replace("}", ',"cap":270,"immobile":12,"mpu":0}'));
-    expect(m).toMatchObject({ heading: 270, immobileS: 12, torsoSensorOk: false });
+  it("champs enrichis facultatifs (z, cap, immobilité, capteur de torse)", () => {
+    const m = parseTelemetryLine(LINE.replace("}", ',"z":3.2,"cap":270,"immobile":12,"mpu":0}'));
+    expect(m).toMatchObject({ elevation: 3.2, heading: 270, immobileS: 12, torsoSensorOk: false });
+    expect(parseTelemetryLine(LINE)).toMatchObject({ elevation: null });
   });
 
   it("rejette ce qui n'est pas une trame", () => {
@@ -125,9 +127,11 @@ describe("repère du pied → repère du plan", () => {
     expect(cal.distanceAtCalibration).toBe(12);
   });
 
-  it("engager : la position actuelle devient l'entrée", () => {
-    const cal = engageAt([7, -2], 9);
+  it("engager : la position actuelle devient l'entrée et l'élévation relative repart de zéro", () => {
+    const cal = engageAt([7, -2], 9, 0, 1.2);
     close(beaconToPlan([7, -2], cal, frame(45)), [10, 20]);
+    expect(relativeElevation(4.2, cal)).toBeCloseTo(3.0);
+    expect(relativeElevation(null, cal)).toBeNull();
   });
 
   it("le halo d'incertitude grandit avec la distance depuis le dernier calage", () => {

@@ -34,13 +34,13 @@ Le reste du moteur ne change pas (demande de Vianney). Aucun apprentissage, aucu
 
 ## Mesure (chemin de l'appli, 12 photos, comptages sans vérité terrain)
 
-| Photo                         | Murs avant | Murs après |
-| ----------------------------- | ---------- | ---------- |
-| E1 2e étage (20261210_162725) | 29         | 113        |
-| E1 4e étage (photo 8)         | 2          | 133        |
-| E1 4e étage (photo 2)         | 32         | 101        |
-| E1 1er étage (photo 1)        | 66         | 100        |
-| E3 photo 11 / 16 (même zone)  | 76 / 78    | 93 / 97    |
+| Photo                        | Murs avant | Murs après |
+| ---------------------------- | ---------- | ---------- |
+| E1 2e étage (E1-2e-etage-8)  | 29         | 113        |
+| E1 4e étage (photo 8)        | 2          | 133        |
+| E1 4e étage (photo 2)        | 32         | 101        |
+| E1 1er étage (photo 1)       | 66         | 100        |
+| E3 photo 11 / 16 (même zone) | 76 / 78    | 93 / 97    |
 
 Contrôle visuel : façades en tirets et cloisons des ailes retrouvées sur le 2e étage. Les
 traits en travers des couloirs (portes coupe-feu) existaient déjà avant.

@@ -65,6 +65,35 @@ export function classifyBlob(
   return { kind: "ignore", confidence: 0 };
 }
 
+/** Côté d'un coin examiné, en part du cadre. */
+const CORNER = 0.18;
+/** Part de vert pour qu'un coin appartienne au panneau. */
+const CORNER_FILL = 0.5;
+
+/**
+ * Un panneau de secours est un carré vert (le dessin blanc est au centre) : ses coins sont verts. Une
+ * flèche de circulation (dans les couloirs) laisse les coins de son cadre vides. `mask` : masque
+ * du vert, `width` : sa largeur. Pur.
+ */
+export function isSignPanel(mask: Uint8Array, width: number, b: Shape): boolean {
+  const share = (x0: number, y0: number, w: number, h: number) => {
+    let on = 0;
+    for (let y = y0; y < y0 + h; y++)
+      for (let x = x0; x < x0 + w; x++) if (mask[y * width + x]) on++;
+    return on / (w * h);
+  };
+  const cw = Math.max(1, Math.round(b.w * CORNER));
+  const ch = Math.max(1, Math.round(b.h * CORNER));
+  const corners = [
+    share(b.x, b.y, cw, ch),
+    share(b.x + b.w - cw, b.y, cw, ch),
+    share(b.x, b.y + b.h - ch, cw, ch),
+    share(b.x + b.w - cw, b.y + b.h - ch, cw, ch),
+  ];
+  // Trois coins sur quatre : la photo peut en rogner un (reflet, panneau voisin).
+  return corners.filter((v) => v >= CORNER_FILL).length >= 3;
+}
+
 /** À partir de ce nombre de formes à la suite sur une même ligne, c'est du texte. */
 const TEXT_ROW = 5;
 
@@ -132,7 +161,7 @@ export function detectColorElements(
       for (const b of withoutTextRows(blobs(cv, mask, minArea))) {
         const { kind, confidence } = classifyBlob(color, b, side);
         const center: Point = [b.x + b.w / 2, b.y + b.h / 2];
-        if (kind === "exit")
+        if (kind === "exit" && isSignPanel(mask.data as Uint8Array, mask.cols, b))
           elements.push(
             createAutoElement(
               { kind: "emergencyExit", position: center, angle: 0, isFinal: false },

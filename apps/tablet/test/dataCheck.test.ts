@@ -65,6 +65,7 @@ describe("test de récupération de données", () => {
     ["json", "B1 Etat=NORMAL     | immobile  2 s\n"],
     ["fields", frame({ seq: 10, pas: 9, x: 11.7, rssi: undefined })],
     ["values", frame({ seq: 10, pas: 9, x: 11.7, rssi: 40 })],
+    ["values", frame({ seq: 10, pas: 9, x: 11.7, z: 999 })],
     ["sequence", frame({ seq: 200, pas: 9, x: 11.7 })],
     ["foot", frame({ seq: 10, pas: 9, x: 11.7, pied: 0 })],
     ["movement", frame({ seq: 10, pas: 9, x: 90 })],
@@ -72,6 +73,12 @@ describe("test de récupération de données", () => {
   ])("signale « %s » en danger après validation", (step, data) => {
     const c = feed(healthy(), { at: 19_000, data }, cfg);
     expect(statusOf(c, step, 19_000)).toBe("warn");
+  });
+
+  it("accepte le champ facultatif d'élévation z", () => {
+    const c = feed(healthy(), { at: 19_000, data: frame({ seq: 10, pas: 9, x: 11.7, z: 3.1 }) }, cfg);
+    expect(statusOf(c, "fields", 19_000)).toBe("ok");
+    expect(statusOf(c, "values", 19_000)).toBe("ok");
   });
 
   it("signale une ceinture devenue muette", () => {

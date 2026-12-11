@@ -713,7 +713,8 @@ export function setEntranceAt(level: Level, p: Point): void {
     .map((e) => ({ e, d: Math.hypot(elementAnchor(e)[0] - p[0], elementAnchor(e)[1] - p[1]) }))
     .sort((x, y) => x.d - y.d)[0];
   const ext = levelExtent(level);
-  const tol = Math.max(ext.maxX - ext.minX, ext.maxY - ext.minY) * 0.04;
+  // N'aimante sur une porte/issue que si on touche vraiment dessus (pas à 2,5 m dans un escalier).
+  const tol = Math.min(0.8, Math.max(ext.maxX - ext.minX, ext.maxY - ext.minY) * 0.04);
   const target = nearest && nearest.d < tol ? nearest.e : null;
   const position = target ? elementAnchor(target) : p;
   plan().commit((b) => ({

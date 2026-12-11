@@ -300,14 +300,19 @@ export function matchStep(
     const ex = prev.estimate[0] + dx * c - dy * sn;
     const ey = prev.estimate[1] + dx * sn + dy * c;
     for (let i = 0; i < PARTICLES; i++) {
+      let px = ex;
+      let py = ey;
       for (let k = 0; k < 10; k++) {
         const cx = ex + rng.gauss() * RECOVER_SD;
         const cy = ey + rng.gauss() * RECOVER_SD;
         if (free(g, cx, cy)) {
-          [s.xs[i], s.ys[i]] = [cx, cy];
+          px = cx;
+          py = cy;
           break;
         }
       }
+      s.xs[i] = px;
+      s.ys[i] = py;
     }
     s.w.fill(1 / PARTICLES);
     s.collapses += 1;

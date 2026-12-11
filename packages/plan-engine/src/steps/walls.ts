@@ -146,8 +146,10 @@ function bridgeDashes(cv: CV, t: <M>(m: M) => M, bin: Mat, maxSide: number, minD
   let dashes = smallDashes(cv, t, bin, maxSide, minDash);
   // Un tiret collé à une cloison fine forme avec elle une tache non allongée : on cherche
   // aussi les tirets dans le masque des seuls traits épais (ouverture carrée).
-  const k = Math.round(minDash * 0.5);
-  if (k >= 3) {
+  // Au moins 3 px : sur une photo de faible définition, les piliers entre deux fenêtres restent
+  // sinon soudés aux cloisons fines, puis sont effacés car trop courts.
+  const k = Math.max(3, Math.round(minDash * 0.5));
+  {
     const thick = t(new cv.Mat());
     const kernel = t(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(k, k)));
     cv.morphologyEx(bin, thick, cv.MORPH_OPEN, kernel);

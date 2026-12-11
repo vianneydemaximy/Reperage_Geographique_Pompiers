@@ -15,6 +15,11 @@ test("entrée + direction orientables, export JSON complet après validation", a
   await tapPlan(page, 0.3, 0.62);
   await tapPlan(page, 0.33, 0.62);
 
+  // Une issue ajoutée à la main : sur ce plan, le panneau du dessin se confond avec le
+  // couloir vert et n'est pas détecté (la liste d'ajout est restée ouverte).
+  await page.getByRole("button", { name: "Issue de secours", exact: true }).click();
+  await tapPlan(page, 0.44, 0.43);
+
   // Étape Repères : échelle par porte (2 touchers).
   await page.getByRole("button", { name: /Continuer : repères/ }).click();
   await page.getByRole("button", { name: /Échelle par porte/ }).click();

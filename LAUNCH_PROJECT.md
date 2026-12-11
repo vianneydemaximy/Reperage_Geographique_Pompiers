@@ -9,17 +9,18 @@ Toutes les commandes se tapent dans **PowerShell, à la racine du projet**
 
 ## 0. Savoir sur quelle branche on est
 
-Le contenu de l'app change selon la branche. Vérifiez-la avec `git branch --show-current`.
+Vérifiez avec `git branch --show-current`. **`main` contient l'application complète**
+(numérisation, édition, suivi des binômes) ; c'est la branche par défaut sur GitHub.
 
-| Branche               | Ce que l'on peut lancer en plus                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `main` (local)        | L'app de base : photo → plan, édition, consultation. Aucun suivi.                                                |
-| `origin/main`         | La version de Paul avant intégration (station WebSocket).                                                        |
-| `feat/integration-v0` | La V1 : suivi des balises, mode **Suivi**, **« Tester avec de fausses données »**, passerelle.                   |
-| `merge-paul-2`        | La V1 + la numérisation et l'interface de Paul : parcours en 5 étapes, trajets sur le plan, 3 modes de recalage. |
+Pour travailler, partir de `main` à jour et créer une branche par fonctionnalité :
 
-Changer de branche : `git switch <nom>`, puis refaire l'étape d'installation (§ 1.2), car les
-dépendances peuvent différer d'une branche à l'autre.
+```powershell
+git switch main
+git pull
+git switch -c feat/ma-fonctionnalite
+```
+
+Pour essayer une branche en cours : `git switch <nom>`, puis refaire l'installation (§ 1.2).
 
 ## 1. La première fois
 
@@ -41,7 +42,7 @@ Un message « Ignored build scripts: tesseract.js » est normal.
 > **Pourquoi `corepack pnpm` et pas `pnpm` ?** Sur ce PC, `pnpm` seul n'est pas reconnu.
 > Le préfixe `corepack` marche partout. Si vous exécutez `corepack enable` (peut demander les
 > droits administrateur), vous pourrez écrire `pnpm` à la place. Même alors, les raccourcis
-> du `package.json` racine (`pnpm dev`, `pnpm build`, `pnpm test`, `pnpm station:sim`…)
+> du `package.json` racine (`pnpm dev`, `pnpm build`, `pnpm test`, `pnpm e2e`…)
 > rappellent `pnpm` en interne et échouent tant qu'il n'est pas dans le PATH : utilisez les
 > commandes complètes de ce guide.
 
@@ -107,12 +108,11 @@ s'affiche et fonctionne, mais sans mode hors ligne et sans connexion à la passe
 
 ### D. Avec les données du suivi
 
-**Sur `feat/integration-v0`** : lancer A (ou B), ouvrir un plan dont l'entrée de secours est
-placée, puis mode **📡 Suivi** :
+Lancer A (ou B), ouvrir un plan, puis **Suivi** (voir § 6) :
 
 - **« Tester avec de fausses données »** : une passerelle simulée, intégrée à l'app. Rien
   d'autre à lancer ; marche dans Firefox, Chrome et Edge. Elle produit les mêmes lignes que
-  le vrai matériel. **Pas à pas détaillé : § 6.**
+  le vrai matériel.
 - **« Connecter la passerelle »** : vraie passerelle LoRa en USB (Web Serial). Seulement
   **Chrome ou Edge** sur ordinateur, sur `localhost` ou https : **pas dans Firefox**.
 
@@ -128,13 +128,16 @@ corepack pnpm eval                                    # prédictions + rapport m
 ```
 
 `corepack pnpm eval` a besoin de Python et `uv` (dossier `ml/`).
-Tests de bout en bout (branche `merge-paul-2`) : compiler, servir la version compilée dans un
-premier terminal (`corepack pnpm --filter @reperage/tablet preview`), puis dans un second :
+Tests de bout en bout : compiler, servir la version compilée dans un premier terminal
+(`corepack pnpm --filter @reperage/tablet preview`), puis dans un second :
 
 ```powershell
 corepack pnpm --filter @reperage/tablet exec playwright install chromium   # la première fois
 corepack pnpm --filter @reperage/tablet exec playwright test
 ```
+
+Ces tests réécrivent des captures dans `docs/demo/` : ne pas les commiter sans le vouloir
+(`git checkout -- docs/demo`).
 
 ## 4. Comparatif rapide
 
@@ -148,28 +151,21 @@ corepack pnpm --filter @reperage/tablet exec playwright test
 ## 5. Problèmes fréquents
 
 - **`'pnpm' n'est pas reconnu`** : utiliser `corepack pnpm …` (voir § 1.2).
-- **`doesn't provide an export named: 'default'` à l'import d'un plan** (mode A) : OpenCV.js
-  n'est pas pré-empaqueté par Vite. Correctif dans `apps/tablet/vite.config.ts`
-  (`optimizeDeps.include`), présent dans votre copie de travail mais **pas encore commité** :
-  une copie propre de `main` ou de `merge-paul` l'a toujours. Le mode B n'est pas concerné.
-- **Port déjà utilisé** (5173, 4173 ou 8080) : un ancien serveur tourne encore. Fermez son
+- **Port déjà utilisé** (5173 ou 4173) : un ancien serveur tourne encore. Fermez son
   terminal (Ctrl+C). Vite prend sinon automatiquement le port suivant : lisez l'adresse
   affichée.
 - **Page qui montre une ancienne version** : service worker en cache (mode B) →
   Ctrl+Maj+R, ou Outils de développement → Stockage → supprimer les données du site.
-- **Erreur « Failed to resolve import @reperage/tracking »** : `corepack pnpm install` n'a
-  pas été relancé après un changement de branche.
 - **La vraie passerelle n'apparaît pas dans Firefox** : normal, Firefox ne gère pas
   Web Serial. Utiliser Chrome ou Edge, ou la simulation.
-- **Bouton « 📡 Suivi » grisé** : le niveau affiché n'a pas encore de plan importé (§ 6, étape 2).
+- **Bouton « Suivi » absent ou grisé** : le niveau affiché n'a pas encore de plan importé (§ 6.2).
 
 ## 6. Tester le suivi avec de fausses données (pas à pas)
 
-Branche **`feat/integration-v0`**. Aucun matériel n'est nécessaire : l'app contient une fausse
-passerelle qui envoie **exactement les mêmes lignes** que la vraie passerelle LoRa branchée en
-USB (même format, même rythme d'une trame toutes les 2 s par binôme, pertes et relais LoRa
-compris). Ces lignes passent par le même code que les vraies données : si la simulation
-fonctionne, la chaîne « passerelle → plan » fonctionne.
+Aucun matériel n'est nécessaire : l'app contient une fausse passerelle qui envoie
+**exactement les mêmes lignes** que la vraie passerelle LoRa branchée en USB (même format, même
+rythme d'une trame toutes les 2 s par binôme, pertes et relais LoRa compris). Ces lignes passent
+par le même code que les vraies données.
 
 ### 6.1 Lancer l'app
 
@@ -181,23 +177,22 @@ Ouvrir **http://localhost:5173** (Chrome, Edge ou Firefox).
 
 ### 6.2 Préparer un plan (une seule fois)
 
-Si vous avez déjà un plan avec son entrée de secours, ouvrez-le et passez à § 6.3.
-
-1. Écran d'accueil → **« ＋ Nouveau plan »** → saisir un nom → **« Valider »**.
-2. **« 📂 Importer un fichier »** → choisir une photo de `plans/`, par exemple
-   `plans/plan-evacuation-incendie-2.jpg` (le meilleur des plans de test).
-3. Attendre la fin du traitement (fenêtre « … en cours »). Si l'écran **Redressement**
-   s'affiche, cliquer **« Redresser et analyser »**.
-4. Le plan s'affiche en mode **Modifier**. Dans le panneau de droite, cliquer
-   **« 🚒 Désigner l'entrée des secours »**, puis **cliquer sur le plan** à l'endroit de la porte
-   par laquelle les pompiers entrent. Un cercle orange **« ENTRÉE SECOURS »** apparaît.
+1. Sur l'accueil, **« Importer un fichier »** (ou **« Prendre une photo »**) et choisir une
+   photo, par exemple `plans-ece/E3-sous-sol/ece-eiffel3-n1-photo11.jpg`.
+2. Suivre les étapes **Photo → Cadrage → Vérification → Repères → Prêt**. Le cadrage est
+   automatique ; **« Recadrer le plan »** permet de le corriger.
+3. À la vérification, ajouter ce qui manque avec **« Ajouter un élément oublié »**, en
+   particulier les **issues de secours**, souvent non détectées. Une issue en cadre pointillé
+   vert est une détection à vérifier.
+4. Aux repères, régler l'échelle (**« Échelle par porte (90 cm) »**) puis
+   **« Désigner l'entrée des secours »** et toucher la porte d'entrée sur le plan.
 
 > L'entrée de secours est le point de départ des binômes. Sans elle, les binômes partent du
 > centre du niveau et un avertissement s'affiche dans le panneau de suivi.
 
 ### 6.3 Démarrer les fausses données
 
-1. En haut à droite, cliquer **« 📡 Suivi »** (le badge bleu **SUIVI** apparaît).
+1. Ouvrir **Suivi** (bouton posé sur le plan, ou en haut après validation).
 2. Dans le panneau de droite, section **Source des données**, cliquer
    **« 🧪 Tester avec de fausses données »**.
 3. Vérifier que la ligne d'état indique **« Simulation : fausses données (aucun matériel) »**
@@ -206,7 +201,9 @@ Si vous avez déjà un plan avec son entrée de secours, ouvrez-le et passez à 
    navigateur n'autorise le son qu'après ce clic).
 
 Les binômes **B1** puis **B2** apparaissent à l'entrée de secours après 1 à 4 s et commencent
-à marcher.
+à marcher. Si l'échelle et l'entrée sont définies, ils suivent les couloirs du plan (trajets
+différents à chaque lancement) ; sinon, des trajets fixes. Les alarmes se déclenchent aux mêmes
+instants.
 
 Dès le passage en mode Suivi, une **flèche orange** part de l'entrée de secours : c'est la
 direction « droit devant » d'un pompier qui entre. Elle est alignée sur les murs les plus
@@ -252,27 +249,13 @@ la fiche affiche donc un taux de réception inférieur à 100 %.
 
 ### 6.6 Recalage sur les murs
 
-Le point ne traverse pas les murs du plan : il glisse le long, **dans la limite de la marge
-d'erreur des mesures** (le halo). Si la mesure va franchement au-delà d'un mur, on la croit :
-le point passe et une **ouverture non prévue par le plan** est signalée (symbole orange « ? »).
-Détails : `docs/adr/0018-recalage-murs.md`.
-
-1. **Étalonner l'échelle d'abord**, sinon le recalage reste inactif (message orange dans le
-   panneau) : mode **Modifier** → **« 📏 Étalonner (2 points) »** → cliquer deux points du plan
-   dont vous connaissez l'écart → saisir la distance en mètres → **« Valider »**.
-2. Mode **📡 Suivi** → **« 🧪 Tester avec de fausses données »**.
-3. Section **Recalage sur les murs** du panneau :
-   - **« 🧱 Activé : positions recalées »** / **« Désactivé : mesures brutes »** : comparer les
-     deux affichages (le calcul continue en arrière-plan) ;
-   - liste des **ouvertures non prévues** : bouton de l'heure → voir l'endroit ; **« Ajouter une
-     porte »** → la porte est ajoutée au plan (annulable avec Ctrl+Z en mode Modifier) et se
-     franchit ensuite librement.
-4. Dans chaque fiche, la ligne **Plan** indique « mesure brute », « recalé de X m » ou « glisse le
-   long d'un mur ».
-
-> Les trajets simulés ne connaissent pas le plan : ils traversent de vrais murs, d'où plusieurs
-> ouvertures signalées. C'est attendu. Avec le vrai montage, elles n'apparaissent que là où le
-> plan diffère du terrain (porte manquante, mur mal détecté).
+Trois modes, à changer en cours de route pour comparer : **Aucun**, **Murs** (défaut) et
+**Particules**. Avec « Murs », le point ne traverse pas les murs du plan : il glisse le long,
+**dans la limite de la marge d'erreur des mesures**. Si la mesure va franchement au-delà, le
+point passe et une **ouverture non prévue par le plan** est signalée (symbole orange « ? »),
+que l'on peut ajouter comme porte. Les portes détectées ne laissent passer qu'une fois
+confirmées. Le recalage exige une échelle réglée. Détails : `docs/adr/0018-recalage-murs.md` et
+`docs/adr/0021-integration-numerisation-et-suivi.md`.
 
 ### 6.7 Arrêter, recommencer
 
@@ -304,22 +287,3 @@ Mêmes écrans, mais **Chrome ou Edge** sur `http://localhost:5173` :
 
 La seule différence visible est la ligne d'état (« Passerelle connectée · 115200 bauds »).
 Réglages d'axage (sens, miroir, longueur de pas) : `apps/tablet/src/config/tracking.ts`.
-
-## 7. Version intégrée (`merge-paul-2`) : ce qui change par rapport au § 6
-
-Sur cette branche, les § 6.2 (préparer un plan) et 6.6 (bouton de recalage) décrivent
-l'ancienne interface : suivre les étapes ci-dessous.
-
-1. Importer une photo (par exemple `plans-ece/E3-sous-sol/ece-eiffel3-n1-photo11.jpg`) et suivre les 5 étapes (le cadrage est
-   automatique, « Recadrer le plan » permet de le corriger) :
-   cadrage, vérification, échelle, entrée et direction.
-2. Bouton **Suivi** (posé sur le plan, ou en haut après validation).
-3. **« Tester avec de fausses données »** : si l'échelle et l'entrée sont définies, les binômes
-   suivent les couloirs du plan (trajets différents à chaque lancement) ; sinon, trajets fixes
-   du § 6.4. Les alarmes se déclenchent aux mêmes instants.
-4. **Recalage sur les murs** : « Aucun », « Murs » ou « Particules », à changer en cours de route
-   pour comparer. Les portes détectées ne laissent passer qu'une fois confirmées.
-
-La version de Paul avant intégration se lance avec `git switch --detach origin/main` puis
-`corepack pnpm install`. Utiliser alors un autre port (`… dev --port 5174`) pour ne pas mélanger
-les bases locales.

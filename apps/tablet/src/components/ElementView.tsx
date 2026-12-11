@@ -11,7 +11,7 @@ import {
   type PlanElement,
   type Point,
 } from "@reperage/plan-schema";
-import { PICTOGRAMS } from "./pictograms";
+import { EXIT_PICTOGRAM, PICTOGRAMS } from "./pictograms";
 
 const pts = (p: Point[]) => p.map(([x, y]) => `${x},${y}`).join(" ");
 
@@ -124,27 +124,29 @@ function ElementViewImpl({
       const [x, y] = el.position;
       const s = sym * 1.1;
       return (
-        <g className={cls} transform={`translate(${x} ${y})`}>
-          <rect
-            x={-s / 2}
-            y={-s / 2}
-            width={s}
-            height={s}
-            rx={s * 0.12}
-            fill={c.emergencyExit}
-            stroke="#fff"
-            strokeWidth={s * 0.06}
-            strokeDasharray={dash}
-          />
-          <path
-            d={`M${-s * 0.28} 0 H${s * 0.26} M${s * 0.08} ${-s * 0.18} L${s * 0.26} 0 L${s * 0.08} ${s * 0.18}`}
-            stroke="#fff"
-            strokeWidth={s * 0.11}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            transform={`rotate(${(el.angle * 180) / Math.PI})`}
-          />
+        <g className={cls} transform={`translate(${x} ${y}) rotate(${-viewRotationDeg})`}>
+          {el.status === "auto" ? (
+            // Non vérifiée : simple cadre, le pictogramme de la photo reste visible dessous
+            // (la détection ne distingue pas à coup sûr une issue d'un autre panneau vert).
+            <>
+              {selected && (
+                <circle r={s * 0.95} fill="none" stroke="#ffd400" strokeWidth={s * 0.16} />
+              )}
+              <rect
+                x={-s / 2}
+                y={-s / 2}
+                width={s}
+                height={s}
+                rx={s * 0.12}
+                fill="rgba(255,255,255,0.001)"
+                stroke={c.emergencyExit}
+                strokeWidth={s * 0.1}
+                strokeDasharray={dash}
+              />
+            </>
+          ) : (
+            <image href={EXIT_PICTOGRAM} x={-s / 2} y={-s / 2} width={s} height={s} />
+          )}
         </g>
       );
     }

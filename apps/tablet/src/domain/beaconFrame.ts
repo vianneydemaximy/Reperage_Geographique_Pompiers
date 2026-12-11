@@ -37,6 +37,8 @@ export type PlanFrame = {
 export type TeamCalibration = {
   /** Point du repère du pied considéré comme l'entrée (remis à zéro par « Engager »). */
   origin: Point;
+  /** Élévation du pied (m) au moment de l'engagement, pour mesurer +3 m relatifs. */
+  originZ?: number;
   /** Décalage (m, repère du plan) posé par « Recaler ». */
   offset: Point;
   /** Distance parcourue (m, repère du pied) au moment du dernier calage. */
@@ -47,6 +49,7 @@ export type TeamCalibration = {
 
 export const DEFAULT_CALIBRATION: TeamCalibration = {
   origin: [0, 0],
+  originZ: 0,
   offset: [0, 0],
   distanceAtCalibration: 0,
   rotationDeg: 0,
@@ -200,8 +203,27 @@ export function recalibrate(
  * « Engager » : la position actuelle du pied devient l'entrée. La correction
  * d'orientation est gardée : elle dépend du pied, pas de l'endroit.
  */
-export function engageAt(p: Point, distance: number, rotationDeg = 0): TeamCalibration {
-  return { origin: [p[0], p[1]], offset: [0, 0], distanceAtCalibration: distance, rotationDeg };
+export function engageAt(
+  p: Point,
+  distance: number,
+  rotationDeg = 0,
+  originZ = 0,
+): TeamCalibration {
+  return {
+    origin: [p[0], p[1]],
+    originZ,
+    offset: [0, 0],
+    distanceAtCalibration: distance,
+    rotationDeg,
+  };
+}
+
+/** Élévation relative (m) depuis l'engagement du binôme, null si non mesurée. */
+export function relativeElevation(
+  elevation: number | null,
+  cal: Pick<TeamCalibration, "originZ">,
+): number | null {
+  return elevation === null ? null : elevation - (cal.originZ ?? 0);
 }
 
 /** Rayon du halo d'incertitude (m) : la dérive croît avec la distance parcourue. */
