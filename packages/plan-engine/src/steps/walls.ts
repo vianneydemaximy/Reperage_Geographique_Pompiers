@@ -27,7 +27,14 @@ export type WallDetectionOptions = {
   clean?: boolean;
 };
 
-type Segment = { a: Point; b: Point; thickness: number; confidence: number };
+type Segment = {
+  a: Point;
+  b: Point;
+  thickness: number;
+  confidence: number;
+  /** Largeur occupée en travers du segment (trait incliné par la perspective), px. */
+  span?: number;
+};
 
 export function detectWalls(
   cv: CV,
@@ -109,7 +116,6 @@ export function binarizeWalls(
   for (let p = 0, q = 0; p < g.length; p++, q += 3) {
     if (h[q + 1]! > opts.colorSaturation && h[q + 2]! > 60) g[p] = 255;
   }
-
   const bin = t(new cv.Mat());
   const otsu = cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY_INV | cv.THRESH_OTSU);
   if (otsu > 170) cv.threshold(gray, bin, 170, 255, cv.THRESH_BINARY_INV);
@@ -234,12 +240,15 @@ function componentsToSegments(
     if (length < L || thick > maxThick) continue;
     // Une composante très « pleine » et épaisse est une zone, pas un trait.
     const confidence = Math.min(0.9, 0.35 + 0.55 * Math.min(1, length / (8 * L)));
+    // Un trait un peu incliné (perspective) occupe plus que son épaisseur en travers : le
+    // nettoyage doit juger ses abords au-delà de cette largeur, pas au-delà de l'épaisseur.
+    const span = Math.min(dir === "h" ? hh : w, thick + 0.12 * length);
     if (dir === "h") {
       const cy = y + hh / 2;
-      segs.push({ a: [x, cy], b: [x + w, cy], thickness: thick, confidence });
+      segs.push({ a: [x, cy], b: [x + w, cy], thickness: thick, confidence, span });
     } else {
       const cx = x + w / 2;
-      segs.push({ a: [cx, y], b: [cx, y + hh], thickness: thick, confidence });
+      segs.push({ a: [cx, y], b: [cx, y + hh], thickness: thick, confidence, span });
     }
   }
   return segs;
@@ -265,7 +274,7 @@ function diagonalSegments(
     );
   }
   const lines = t(new cv.Mat());
-  cv.HoughLinesP(residual, lines, 1, Math.PI / 180, Math.round(L * 1.5), L * 3, 3);
+  cv.HoughLinesP(residual, lines, 1, Math.PI / 180, Math.round(L), L * 2, 3);
   const segs: Segment[] = [];
   const d = lines.data32S as Int32Array;
   for (let i = 0; i < lines.rows; i++) {
@@ -300,7 +309,16 @@ export function mergeCollinear(segs: Segment[], tol: number): Segment[] {
         const fixed = isH ? s.a[1] : s.a[0];
         const lo = Math.min(isH ? s.a[0] : s.a[1], isH ? s.b[0] : s.b[1]);
         const hi = Math.max(isH ? s.a[0] : s.a[1], isH ? s.b[0] : s.b[1]);
-        return { fixed, lo, hi, thickness: s.thickness, confidence: s.confidence };
+        const half = (s.span ?? s.thickness) / 2;
+        return {
+          fixed,
+          lo,
+          hi,
+          thickness: s.thickness,
+          confidence: s.confidence,
+          across: [fixed - half, fixed + half] as [number, number],
+          spanned: s.span !== undefined,
+        };
       })
       .sort((p, q) => p.fixed - q.fixed || p.lo - q.lo);
     const merged: typeof items = [];
@@ -316,13 +334,16 @@ export function mergeCollinear(segs: Segment[], tol: number): Segment[] {
         m.hi = Math.max(m.hi, it.hi);
         m.thickness = Math.max(m.thickness, it.thickness);
         m.confidence = Math.max(m.confidence, it.confidence);
-      } else merged.push({ ...it });
+        m.across = [Math.min(m.across[0], it.across[0]), Math.max(m.across[1], it.across[1])];
+        m.spanned ||= it.spanned;
+      } else merged.push({ ...it, across: [...it.across] });
     }
     return merged.map((m) => ({
       a: (isH ? [m.lo, m.fixed] : [m.fixed, m.lo]) as Point,
       b: (isH ? [m.hi, m.fixed] : [m.fixed, m.hi]) as Point,
       thickness: m.thickness,
       confidence: m.confidence,
+      ...(m.spanned ? { span: m.across[1] - m.across[0] } : {}),
     }));
   };
   return [

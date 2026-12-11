@@ -69,6 +69,30 @@ describe("nettoyage des murs", () => {
     expect([...findCombs([...stalls, ...rooms], L)].sort()).toEqual([0, 1, 2, 3]);
   });
 
+  it("des bureaux aussi larges que profonds ne sont pas un peigne, même serrés", () => {
+    const L = 40;
+    // Cloisons de 36 px espacées de 34 px (< 1 L) : bureaux sur une affiche où le plan est petit.
+    const offices = [0, 1, 2, 3].map((k) => seg([100 + 34 * k, 0], [100 + 34 * k, 36]));
+    expect(findCombs(offices, L).size).toBe(0);
+    // Marches : mêmes traits, mais serrés par rapport à leur longueur.
+    const steps = [0, 1, 2, 3].map((k) => seg([100 + 10 * k, 0], [100 + 10 * k, 36]));
+    expect(findCombs(steps, L).size).toBe(4);
+  });
+
+  it("un trait incliné n'est pas jugé encombré par sa propre pente", () => {
+    // Façade inclinée de 8 px sur 160 : décrite comme horizontale, elle occupe 12 px en travers.
+    const m = mask(200, 100);
+    for (let x = 20; x < 180; x++) {
+      const y = 44 + Math.round(((x - 20) * 8) / 160);
+      m.fill(x, y, 1, 4);
+    }
+    const s = seg([20, 50], [180, 50], 4);
+    const without = flankDensity(m, s, 6);
+    const withSpan = flankDensity(m, { ...s, span: 4 + 8 }, 6);
+    expect(Math.max(...without)).toBeGreaterThan(0.1);
+    expect(Math.max(...withSpan)).toBe(0);
+  });
+
   it("garde un long mur même encombré, écarte un trait fin et court", () => {
     const m = mask(400, 100);
     m.fill(10, 48, 380, 4);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyBlob,
+  pickMarker,
   cleanOcrText,
   findLevelLabel,
   mergeCollinear,
@@ -152,5 +153,16 @@ describe("PlanSource", () => {
     expect(src?.id).toBe("mock");
     const fp = await src!.getFootprint({ address: "6 rue Gutenberg" });
     expect(fp?.footprint).toHaveLength(4);
+  });
+});
+
+describe("pastille « Vous êtes ici »", () => {
+  it("garde la plus grande forme bleue si elle domine les autres", () => {
+    expect(pickMarker([{ area: 900 }, { area: 200 }, { area: 180 }])).toEqual({ area: 900 });
+    expect(pickMarker([{ area: 400 }])).toEqual({ area: 400 });
+  });
+  it("aucune pastille si des pictogrammes bleus sont de même taille", () => {
+    expect(pickMarker([{ area: 400 }, { area: 380 }, { area: 350 }])).toBeNull();
+    expect(pickMarker([])).toBeNull();
   });
 });
