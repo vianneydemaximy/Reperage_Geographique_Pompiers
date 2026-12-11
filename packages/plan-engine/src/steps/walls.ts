@@ -13,6 +13,7 @@
 import { createAutoElement, type PlanElement, type Point } from "@reperage/plan-schema";
 import { matFromRaster, withMats, type CV, type Mat } from "../cv/opencv";
 import type { RasterImage } from "../types";
+import { dashesFromLabels, drawLinks, linkDashes, mergeDashes, type Dash } from "./dashes";
 import { cleanWalls, type BinaryMask } from "./wall-clean";
 
 export type WallDetectionOptions = {
@@ -52,7 +53,11 @@ export function detectWallCandidates(
 
   let mask: BinaryMask = { width: 0, height: 0, data: new Uint8Array() };
   const segments = withMats((t) => {
-    const bin = binarizeWalls(cv, t, img, { minLength: L, colorSaturation: satThr });
+    const bin = binarizeWalls(cv, t, img, {
+      minLength: L,
+      colorSaturation: satThr,
+      bridgeDashes: true,
+    });
     mask = { width: bin.cols, height: bin.rows, data: new Uint8Array(bin.data as Uint8Array) };
 
     const out: Segment[] = [];
@@ -88,7 +93,7 @@ export function binarizeWalls(
   cv: CV,
   t: <M>(m: M) => M,
   img: RasterImage,
-  opts: { minLength: number; colorSaturation: number },
+  opts: { minLength: number; colorSaturation: number; bridgeDashes?: boolean },
 ): Mat {
   const rgba = t(matFromRaster(cv, img));
   const rgb = t(new cv.Mat());
@@ -108,7 +113,14 @@ export function binarizeWalls(
   const bin = t(new cv.Mat());
   const otsu = cv.threshold(gray, bin, 0, 255, cv.THRESH_BINARY_INV | cv.THRESH_OTSU);
   if (otsu > 170) cv.threshold(gray, bin, 170, 255, cv.THRESH_BINARY_INV);
-  removeSmallComponents(cv, t, bin, Math.round(opts.minLength * 2.5));
+  const maxSmall = Math.round(opts.minLength * 2.5);
+  // Murs en tirets (façades) : raccordés avant d'effacer les petites composantes. Réservé aux
+  // murs : la zone du dessin et les portes gardent la binarisation d'origine.
+  // Un tiret est court (≈ L/2 sur les plans E1) : au-delà de L, ce sont des cloisons, qu'on ne
+  // raccorde pas d'une pièce à l'autre par-dessus le couloir.
+  if (opts.bridgeDashes)
+    bridgeDashes(cv, t, bin, opts.minLength, Math.max(4, opts.minLength * 0.15));
+  removeSmallComponents(cv, t, bin, maxSmall);
   return bin;
 }
 
@@ -124,6 +136,50 @@ export function wallParams(
     maxThick: Math.max(4, opts.maxThickness ?? side * 0.015),
     satThr: opts.colorSaturation ?? 70,
   };
+}
+
+/**
+ * Murs en pointillés : les tirets alignés (petites composantes allongées) sont reliés en un
+ * trait continu avant le filtre des petites composantes, qui les effacerait (`dashes.ts`).
+ */
+function bridgeDashes(cv: CV, t: <M>(m: M) => M, bin: Mat, maxSide: number, minDash: number): void {
+  let dashes = smallDashes(cv, t, bin, maxSide, minDash);
+  // Un tiret collé à une cloison fine forme avec elle une tache non allongée : on cherche
+  // aussi les tirets dans le masque des seuls traits épais (ouverture carrée).
+  const k = Math.round(minDash * 0.5);
+  if (k >= 3) {
+    const thick = t(new cv.Mat());
+    const kernel = t(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(k, k)));
+    cv.morphologyEx(bin, thick, cv.MORPH_OPEN, kernel);
+    dashes = mergeDashes(dashes, smallDashes(cv, t, thick, maxSide, minDash));
+  }
+  drawLinks(bin.data as Uint8Array, bin.cols, bin.rows, linkDashes(dashes));
+}
+
+function smallDashes(
+  cv: CV,
+  t: <M>(m: M) => M,
+  mask: Mat,
+  maxSide: number,
+  minDash: number,
+): Dash[] {
+  const labels = t(new cv.Mat());
+  const stats = t(new cv.Mat());
+  const centroids = t(new cv.Mat());
+  const n = cv.connectedComponentsWithStats(mask, labels, stats, centroids, 8, cv.CV_32S);
+  const small = new Uint8Array(n);
+  for (let i = 1; i < n; i++) {
+    const w = stats.intAt(i, cv.CC_STAT_WIDTH);
+    const h = stats.intAt(i, cv.CC_STAT_HEIGHT);
+    small[i] = Math.max(w, h) < maxSide ? 1 : 0;
+  }
+  return dashesFromLabels(
+    labels.data32S as Int32Array,
+    mask.cols,
+    n,
+    (l) => small[l] === 1,
+    minDash,
+  );
 }
 
 /**

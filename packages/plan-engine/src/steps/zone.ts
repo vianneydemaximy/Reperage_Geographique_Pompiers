@@ -14,6 +14,7 @@ import { matFromRaster, withMats, type CV, type Mat } from "../cv/opencv";
 import { mapElementPoints, type PlanElement, type Point } from "@reperage/plan-schema";
 import type { Quad, RasterImage } from "../types";
 import { detectCorners, downscale, orderQuad, rectify } from "./geometry";
+import { routeCoverage } from "./routes";
 import { binarizeWalls, wallParams } from "./walls";
 
 export type DrawingZone = {
@@ -46,11 +47,23 @@ export function detectDrawingZone(cv: CV, img: RasterImage): DrawingZone | null 
   const work = downscale(cv, img, WORK_SIDE);
   const small = work.image;
   const { L, satThr } = wallParams(small);
-  return withMats((t) => {
+  const zone = withMats((t) => {
     const bin = binarizeWalls(cv, t, small, { minLength: L, colorSaturation: satThr });
     return zoneFromBinary(cv, t, small, bin, work.factor, img);
   });
+  // Veto : une zone qui laisse dehors les cheminements (aplats vert pâle des couloirs) est la
+  // légende ou un encadré, pas le plan (plans E1 : la légende encadrée gagnait).
+  if (zone) {
+    const cover = routeCoverage(small);
+    const f = work.factor;
+    const [x, y, w, h] = zone.rect;
+    if (cover && cover([x * f, y * f, w * f, h * f]) < MIN_ROUTE_COVER) return null;
+  }
+  return zone;
 }
+
+/** Part minimale des cheminements que la zone du dessin doit contenir. */
+const MIN_ROUTE_COVER = 0.5;
 
 function zoneFromBinary(
   cv: CV,

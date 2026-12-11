@@ -92,4 +92,27 @@ describe("nettoyage des murs", () => {
     ];
     expect([...leaderLines(walls, [100, 95], 20)]).toEqual([0]);
   });
+
+  it("rend une cloison fine accrochée à un mur gardé ; un meuble fin qui flotte reste écarté", () => {
+    const m = mask(400, 200);
+    m.fill(10, 18, 380, 4); // façade épaisse
+    m.fill(100, 22, 1, 60); // cloison fine accrochée à la façade
+    m.fill(300, 120, 1, 30); // meuble fin, isolé dans la pièce
+    const L = 20;
+    const facade = seg([10, 20], [390, 20], 4);
+    const wall2 = seg([10, 190], [390, 190], 4);
+    const partition = seg([100, 22], [100, 82], 1);
+    const furniture = seg([300, 120], [300, 150], 1);
+    const { kept, rejected } = cleanWalls([facade, wall2, partition, furniture], m, {
+      minLength: L,
+    });
+    expect(kept).toContain(partition);
+    expect(rejected.find((r) => r.seg === furniture)?.reason).toBe("thinShort");
+  });
+
+  it("des cloisons de bureaux espacées d'une pièce ne sont pas un peigne", () => {
+    const L = 20;
+    const offices = [0, 1, 2, 3].map((k) => seg([100 + k * 22, 50], [100 + k * 22, 80], 2));
+    expect(findCombs(offices, L).size).toBe(0);
+  });
 });

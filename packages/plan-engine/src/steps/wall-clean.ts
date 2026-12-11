@@ -12,7 +12,8 @@
  *    ainsi à l'identique.
  * 3. **Trait fin et court** : nettement plus fin que l'épaisseur dominante des murs du plan
  *    et court. Les cloisons fines mais longues sont gardées (sur les plans d'évacuation, les
- *    cloisons intérieures sont souvent plus fines que les murs de façade).
+ *    cloisons intérieures sont souvent plus fines que les murs de façade). Un trait fin et
+ *    court accroché à un mur gardé est une cloison : il est rendu (le mobilier flotte).
  *
  * Fonctions pures (masque binaire en Uint8Array), testables sans OpenCV.
  */
@@ -137,8 +138,15 @@ export function dominantThickness(segs: WallSegment[]): number {
 }
 
 /**
+ * Écart maximal entre deux dents d'un peigne, en L. Marches, hachures et cabines sont
+ * serrées (≤ 0,9 L) ; des cloisons de bureaux identiques sont espacées d'une largeur de pièce
+ * (≥ 1 L sur les plans E1). À 1,6 L, les rangées de bureaux étaient écartées comme un escalier.
+ */
+const COMB_GAP = 1.0;
+
+/**
  * Indices des segments qui forment un « peigne » : ≥ 3 traits axiaux parallèles, courts
- * (< 4 L), de longueur voisine (±35 %), qui se recouvrent, serrés (écart < 1,6 L) et
+ * (< 4 L), de longueur voisine (±35 %), qui se recouvrent, serrés (écart < 1 L) et
  * régulièrement espacés (écarts à ±40 % de leur médiane).
  */
 export function findCombs(segs: WallSegment[], L: number): Set<number> {
@@ -163,7 +171,7 @@ export function findCombs(segs: WallSegment[], L: number): Set<number> {
       const chain = [seed];
       for (const it of items.slice(start + 1)) {
         const last = chain.at(-1)!;
-        if (it.fixed - last.fixed > 1.6 * L) break;
+        if (it.fixed - last.fixed > COMB_GAP * L) break;
         if (it.fixed - last.fixed < 2) continue;
         const similar = Math.abs(it.l - seed.l) <= 0.35 * Math.max(it.l, seed.l);
         const overlap = Math.min(it.hi, seed.hi) - Math.max(it.lo, seed.lo);
@@ -211,5 +219,53 @@ export function cleanWalls(
     if (reason) rejected.push({ seg: s, reason });
     else kept.push(s);
   });
+  rescueAnchored(kept, rejected, mask, { L, dom, band, maxDensity });
   return { kept, rejected };
+}
+
+/**
+ * Cloisons fines : un trait fin et court dont une extrémité touche un mur gardé est une
+ * cloison (accrochée à la structure), pas du mobilier (qui flotte dans la pièce). On le rend,
+ * de proche en proche, s'il est bien isolé (pas du texte barré). En place.
+ */
+/** Longueur (en L) à partir de laquelle une cloison accrochée est rendue sans test d'isolement. */
+const RESCUE_LONG = 1.5;
+
+function rescueAnchored(
+  kept: WallSegment[],
+  rejected: { seg: WallSegment; reason: RejectReason }[],
+  mask: BinaryMask,
+  p: { L: number; dom: number; band: number; maxDensity: number },
+): void {
+  const tol = Math.max(4, 2 * p.dom, p.L * 0.35);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = rejected.length - 1; i >= 0; i--) {
+      const { seg, reason } = rejected[i]!;
+      if (reason !== "thinShort") continue;
+      const anchored = kept.some(
+        (k) => pointSegDistance(seg.a, k) <= tol || pointSegDistance(seg.b, k) <= tol,
+      );
+      if (!anchored) continue;
+      // Assez long, c'est une cloison même si le flou de la photo épaissit ses bords ; plus
+      // court, on vérifie qu'il est isolé (pas du texte barré collé à un mur).
+      if (len(seg) < RESCUE_LONG * p.L) {
+        const [d1, d2] = flankDensity(mask, seg, p.band, true);
+        if (Math.min(d1, d2) > p.maxDensity) continue;
+      }
+      kept.push(seg);
+      rejected.splice(i, 1);
+      changed = true;
+    }
+  }
+}
+
+function pointSegDistance(q: Point, s: WallSegment): number {
+  const dx = s.b[0] - s.a[0];
+  const dy = s.b[1] - s.a[1];
+  const l2 = dx * dx + dy * dy;
+  const t =
+    l2 === 0 ? 0 : Math.max(0, Math.min(1, ((q[0] - s.a[0]) * dx + (q[1] - s.a[1]) * dy) / l2));
+  return Math.hypot(q[0] - s.a[0] - t * dx, q[1] - s.a[1] - t * dy);
 }
