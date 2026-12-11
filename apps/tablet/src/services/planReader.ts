@@ -9,13 +9,14 @@ import type { Quad, RasterImage } from "@reperage/plan-engine";
 import {
   WALLS_SCHEMA,
   ZONE_SCHEMA,
+  answerToDoors,
   answerToDrawing,
   answerToWalls,
   wallsPrompt,
   wholeImage,
   zoneCrop,
   zonePrompt,
-  type ReadWall,
+  type ReadGeometry,
   type SentImage,
   type WallsAnswer,
   type ZoneAnswer,
@@ -81,7 +82,7 @@ async function askJson<T>(
   model: string,
   image: string,
   prompt: string,
-  schema: object,
+  schema: Record<string, unknown>,
   maxTokens: number,
 ): Promise<T> {
   const response = await client.beta.messages.create({
@@ -110,17 +111,22 @@ async function askJson<T>(
 }
 
 export type ReadResult =
-  | { drawing: Quad | null; walls: ReadWall[]; ms: number; reason?: undefined }
-  | { drawing: null; walls: []; ms: number; reason: string };
+  | { drawing: Quad | null; geometry: ReadGeometry; ms: number; reason?: undefined }
+  | { drawing: null; geometry: null; ms: number; reason: string };
 
 /**
- * Demande la zone du dessin puis les murs (px de l'image de travail).
+ * Demande la zone du dessin puis les murs et les portes (px de l'image de travail).
  * Ne lève jamais : renvoie la raison de l'échec.
  */
 export async function readPlan(raster: RasterImage, apiKey: string): Promise<ReadResult> {
   const t0 = performance.now();
   const ms = () => Math.round(performance.now() - t0);
-  const failed = (reason: string): ReadResult => ({ drawing: null, walls: [], ms: ms(), reason });
+  const failed = (reason: string): ReadResult => ({
+    drawing: null,
+    geometry: null,
+    ms: ms(),
+    reason,
+  });
   try {
     const client = new Anthropic({
       apiKey,
@@ -148,7 +154,8 @@ export async function readPlan(raster: RasterImage, apiKey: string): Promise<Rea
       WALLS_SCHEMA,
       32_000,
     );
-    return { drawing, walls: answerToWalls(answer, crop), ms: ms() };
+    const geometry = { walls: answerToWalls(answer, crop), doors: answerToDoors(answer, crop) };
+    return { drawing, geometry, ms: ms() };
   } catch (e) {
     return failed(
       e instanceof ReadFailure

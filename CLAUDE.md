@@ -4,7 +4,7 @@
 
 - **Ne jamais modifier, déplacer ni renommer les fichiers de `plans/`.**
 - Hors ligne d'abord : la chaîne photo → plan doit fonctionner sans réseau. Seule exception :
-  la lecture optionnelle du plan (zone et murs) par une IA en ligne (ADR 0029), jamais bloquante.
+  la lecture optionnelle du plan (zone, murs et portes) par une IA en ligne (ADR 0029), jamais bloquante.
 - Vérifier la licence de toute nouvelle dépendance, modèle ou jeu de données (dépôt public).
   Interdits sans ADR : AGPL/GPL (ex. Ultralytics YOLO), données non commerciales (CubiCasa5K
   seulement pour la recherche).

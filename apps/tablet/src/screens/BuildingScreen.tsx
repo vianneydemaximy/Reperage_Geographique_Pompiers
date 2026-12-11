@@ -298,7 +298,7 @@ export function BuildingScreen() {
                       kind: "prompt",
                       title: "Lecture du plan par l'IA (en ligne)",
                       label:
-                        "Clé d'API Anthropic. Avec une clé, la photo est envoyée à Claude (Haiku repère le dessin du plan, Opus trace les murs : environ 30 s, moins de 10 centimes) ; sans réseau, la détection locale prend le relais. Laisser vide pour désactiver.",
+                        "Clé d'API Anthropic. Avec une clé, la photo est envoyée à Claude (Haiku repère le dessin du plan, Opus trace les murs et les portes : environ 40 s, moins de 10 centimes) ; sans réseau, la détection locale prend le relais. Laisser vide pour désactiver.",
                       initial: getReaderKey(),
                       secret: true,
                       onSubmit: (v) => {

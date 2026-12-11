@@ -4,7 +4,10 @@ import {
   answerToDrawing,
   answerToWalls,
   applyHomography,
+  answerToDoors,
   cutWallsAtDoors,
+  doorGap,
+  mergeDoors,
   wholeImage,
   zoneCrop,
   type ReadWall,
@@ -126,5 +129,31 @@ describe("lecture du plan en ligne (ADR 0029)", () => {
     expect(cutWallsAtDoors([wall], [{ position: [50, 30], width: 20, angle: 0 }], 6)).toEqual([
       wall,
     ]);
+  });
+  it("lit les portes du recadrage et écarte les baies invraisemblables", () => {
+    const sent: SentImage = { width: 1000, height: 800, scale: 2, offset: [300, 100] };
+    const doors = answerToDoors(
+      {
+        walls: [],
+        doors: [
+          { x1: 100, y1: 100, x2: 120, y2: 100 },
+          { x1: 100, y1: 100, x2: 101, y2: 100 }, // trop étroite
+          { x1: 100, y1: 100, x2: 300, y2: 100 }, // trop large
+        ],
+      },
+      sent,
+    );
+    expect(doors).toEqual([{ a: [350, 150], b: [360, 150] }]);
+    const gap = doorGap(doors[0]!);
+    expect(gap.position).toEqual([355, 150]);
+    expect(gap.width).toBe(10);
+    expect(gap.angle).toBe(0);
+  });
+
+  it("garde les portes lues et les portes locales qui ne les doublent pas", () => {
+    const read = [{ position: [100, 100] as [number, number], width: 20, angle: 0 }];
+    const near = { position: [110, 100] as [number, number], width: 18, angle: 0 };
+    const far = { position: [400, 100] as [number, number], width: 18, angle: 0 };
+    expect(mergeDoors(read, [near, far])).toEqual([...read, far]);
   });
 });

@@ -22,7 +22,8 @@ export type SentImage = { width: number; height: number; scale: number; offset: 
 
 export type ZoneAnswer = { found: boolean; x0: number; y0: number; x1: number; y1: number };
 export type WallAnswer = { x1: number; y1: number; x2: number; y2: number; kind: string };
-export type WallsAnswer = { walls: WallAnswer[] };
+export type DoorAnswer = { x1: number; y1: number; x2: number; y2: number };
+export type WallsAnswer = { walls: WallAnswer[]; doors?: DoorAnswer[] };
 
 const int = { type: "integer" } as const;
 
@@ -51,8 +52,17 @@ export const WALLS_SCHEMA = {
         additionalProperties: false,
       },
     },
+    doors: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { x1: int, y1: int, x2: int, y2: int },
+        required: ["x1", "y1", "x2", "y2"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["walls"],
+  required: ["walls", "doors"],
   additionalProperties: false,
 } as const;
 
@@ -79,6 +89,9 @@ export const wallsPrompt = (width: number, height: number) =>
     "- Ignore texte, pictogrammes, flèches, zones vertes, mobilier, escaliers, et ce qui",
     "dépasse du dessin.",
     "Chaque segment doit être posé exactement sur le trait noir du mur.",
+    "Portes : donne TOUTES les portes et passages (arc de porte, ou ouverture entre deux murs",
+    "par où l'on peut passer d'une pièce ou d'un couloir à l'autre). Pour chacune, x1, y1 et",
+    "x2, y2 sont les deux montants de la baie, posés sur l'axe du mur.",
   ].join("\n");
 
 /** Photo entière réduite, pour la passe « zone ». */
@@ -161,6 +174,56 @@ export function answerToWalls(answer: WallsAnswer | null | undefined, sent: Sent
       b: toWork(sent, w.x2, w.y2),
       exterior: w.kind === "exterieur",
     }));
+}
+
+/** Porte lue par le modèle : les deux montants de la baie, en px de l'image de travail. */
+export type ReadDoor = { a: Point; b: Point };
+
+/** Ce que l'IA a lu du plan, à la place des murs (et en plus des portes) détectés localement. */
+export type ReadGeometry = { walls: ReadWall[]; doors: ReadDoor[] };
+
+/**
+ * Portes du modèle dans l'image de travail ; écarte les baies hors image et celles de
+ * largeur invraisemblable (moins de 0,4 % ou plus de 6 % du côté du recadrage).
+ */
+export function answerToDoors(answer: WallsAnswer | null | undefined, sent: SentImage): ReadDoor[] {
+  if (!answer?.doors) return [];
+  const side = Math.max(sent.width, sent.height);
+  const inside = (x: number, y: number) =>
+    x >= -2 && y >= -2 && x <= sent.width + 2 && y <= sent.height + 2;
+  return answer.doors
+    .filter((d) => {
+      const width = Math.hypot(d.x2 - d.x1, d.y2 - d.y1);
+      return (
+        inside(d.x1, d.y1) && inside(d.x2, d.y2) && width >= side * 0.004 && width <= side * 0.06
+      );
+    })
+    .map((d) => ({ a: toWork(sent, d.x1, d.y1), b: toWork(sent, d.x2, d.y2) }));
+}
+
+/** Baie (centre, largeur, orientation) d'une porte lue, en px. */
+export function doorGap(door: ReadDoor): DoorGapPx {
+  return {
+    position: [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2],
+    width: Math.hypot(door.b[0] - door.a[0], door.b[1] - door.a[1]),
+    angle: Math.atan2(door.b[1] - door.a[1], door.b[0] - door.a[0]),
+  };
+}
+
+/**
+ * Portes à garder : toutes celles du modèle, plus les portes locales qui ne doublent pas
+ * une porte du modèle (centre à moins d'une largeur de porte).
+ */
+export function mergeDoors(read: DoorGapPx[], local: DoorGapPx[]): DoorGapPx[] {
+  const extra = local.filter(
+    (l) =>
+      !read.some(
+        (r) =>
+          Math.hypot(r.position[0] - l.position[0], r.position[1] - l.position[1]) <
+          Math.max(r.width, l.width),
+      ),
+  );
+  return [...read, ...extra];
 }
 
 /** Applique une homographie 3×3 (ligne par ligne) à un point. */

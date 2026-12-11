@@ -48,7 +48,7 @@ import * as store from "../services/db";
 import { downloadBlob, slugify } from "../services/download";
 import * as pipeline from "../services/pipeline";
 import { getReaderKey, readPlan } from "../services/planReader";
-import type { ReadWall } from "../domain/planReading";
+import type { ReadGeometry } from "../domain/planReading";
 import {
   addElement,
   removeElements,
@@ -220,17 +220,17 @@ export async function importFile(file: File): Promise<void> {
     ui().set({ busy: "Détection des coins du plan…" });
     const det = await pipeline.detectCorners(source);
     let drawing = det.drawing;
-    let readWalls: ReadWall[] | undefined;
+    let read: ReadGeometry | undefined;
     const readTimings: { step: string; ms: number }[] = [];
     if (reading) {
-      ui().set({ busy: "Lecture du plan par l'IA en ligne (≈ 30 s)…" });
-      const read = await reading;
-      readTimings.push({ step: read.reason ? "ia-plan (échec)" : "ia-plan", ms: read.ms });
-      if (read.reason) {
-        ui().notify(`Lecture IA indisponible (${read.reason}) : détection locale utilisée.`);
+      ui().set({ busy: "Lecture du plan par l'IA en ligne (≈ 40 s)…" });
+      const res = await reading;
+      readTimings.push({ step: res.reason ? "ia-plan (échec)" : "ia-plan", ms: res.ms });
+      if (!res.geometry) {
+        ui().notify(`Lecture IA indisponible (${res.reason}) : détection locale utilisée.`);
       } else {
-        drawing = read.drawing ?? drawing;
-        readWalls = read.walls.length ? read.walls : undefined;
+        drawing = res.drawing ?? drawing;
+        read = res.geometry.walls.length ? res.geometry : undefined;
       }
     }
     ui().setWork(levelId, {
@@ -239,7 +239,7 @@ export async function importFile(file: File): Promise<void> {
       source,
       corners: det.corners,
       drawing,
-      readWalls,
+      read,
       cornerConfidence: det.confidence,
     });
     ui().set({ timings: [...timings, ...det.timings, ...readTimings] });
@@ -488,7 +488,7 @@ export async function applyCorners(
       work.preprocess,
       (busy) => ui().set({ busy }),
       work.drawing,
-      work.readWalls,
+      work.read,
     );
     const lost = !res.move && level.elements.some((e) => e.status !== "auto");
     plan().commit((b) => placeProcessedLevel(b, res.level, res.move));

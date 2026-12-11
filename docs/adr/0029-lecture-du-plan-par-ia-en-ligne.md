@@ -41,7 +41,11 @@ faite par une seule personne, Claude évalué via Claude Code et non via l'API.
 4. **Jamais bloquante.** Sans clé, sans réseau, après 90 s, refus ou réponse invraisemblable,
    l'application garde la détection locale et le signale par un message. L'appel part en
    parallèle de la détection locale.
-5. **Coût et durée :** ≈ 0,07 $ et 20 à 30 s par photo (Haiku ≈ 0,001 $ + Opus ≈ 0,07 $),
+5. **Portes lues aussi par le modèle** (montants de chaque baie). Avant, seules les portes de
+   l'algorithme ouvraient les murs du modèle : 1 porte sur E1 2e étage, pièces fermées. Avec
+   la lecture : 21 portes sur E1 2e étage, 18 sur la photo 11. Les portes locales qui ne
+   doublent pas une porte lue sont gardées.
+6. **Coût et durée :** ≈ 0,08 $ et 35 à 45 s par photo (Haiku ≈ 0,001 $ + Opus ≈ 0,07 $),
    sortie JSON contrainte, repli serveur en cas de refus (`fallbacks: "default"`) pour Opus.
 
 ## Pourquoi en ligne est acceptable ici
