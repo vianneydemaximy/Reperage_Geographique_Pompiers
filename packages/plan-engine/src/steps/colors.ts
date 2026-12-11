@@ -94,6 +94,22 @@ export function isSignPanel(mask: Uint8Array, width: number, b: Shape): boolean 
   return corners.filter((v) => v >= CORNER_FILL).length >= 3;
 }
 
+/**
+ * Pastille « Vous êtes ici » : la plus grande forme bleue compacte, seulement si elle domine
+ * nettement les autres. Sur les plans E1, les pictogrammes bleus (sanitaires, PMR) sont de
+ * même taille et la pastille est un bandeau : la plus grande forme était un pictogramme, et
+ * le retrait du « trait de rappel » effaçait la façade voisine.
+ */
+export function pickMarker<B extends { area: number }>(blues: B[]): B | null {
+  const sorted = [...blues].sort((a, b) => b.area - a.area);
+  const [first, second] = sorted;
+  if (!first) return null;
+  return !second || first.area >= MARKER_DOMINANCE * second.area ? first : null;
+}
+
+/** Rapport de surface minimal entre la pastille et la forme bleue suivante. */
+const MARKER_DOMINANCE = 1.8;
+
 /** À partir de ce nombre de formes à la suite sur une même ligne, c'est du texte. */
 const TEXT_ROW = 5;
 
@@ -145,7 +161,7 @@ export function detectColorElements(
   const side = Math.max(img.width, img.height);
   const minArea = Math.max(25, img.width * img.height * 0.000015);
   const elements: PlanElement[] = [];
-  let bestBlue: Blob | null = null;
+  const blues: Blob[] = [];
 
   withMats((t) => {
     const rgba = t(matFromRaster(cv, img));
@@ -182,12 +198,12 @@ export function detectColorElements(
               confidence,
             ),
           );
-        else if (kind === "marker" && (!bestBlue || b.area > bestBlue.area)) bestBlue = b;
+        else if (kind === "marker") blues.push(b);
       }
     }
   });
 
-  const blue = bestBlue as Blob | null;
+  const blue = pickMarker(blues);
   return {
     elements,
     ...(blue ? { marker: [blue.x + blue.w / 2, blue.y + blue.h / 2] as Point } : {}),

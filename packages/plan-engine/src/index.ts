@@ -13,7 +13,7 @@ export {
 } from "./pipeline";
 export type { FullPipelineOptions, FullPipelineResult } from "./pipeline";
 export { orderQuad, imageQuad, rectifiedSize } from "./steps/geometry";
-export { classifyBlob, COLOR_RANGES } from "./steps/colors";
+export { classifyBlob, COLOR_RANGES, pickMarker } from "./steps/colors";
 export { mergeCollinear } from "./steps/walls";
 export {
   findDoorGaps,

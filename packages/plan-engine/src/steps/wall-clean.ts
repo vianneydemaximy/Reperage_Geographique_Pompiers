@@ -19,7 +19,14 @@
  */
 import type { Point } from "@reperage/plan-schema";
 
-export type WallSegment = { a: Point; b: Point; thickness: number; confidence: number };
+export type WallSegment = {
+  a: Point;
+  b: Point;
+  thickness: number;
+  confidence: number;
+  /** Largeur occupée en travers (trait incliné), px ; à défaut, l'épaisseur. */
+  span?: number;
+};
 export type BinaryMask = { width: number; height: number; data: Uint8Array };
 export type RejectReason = "notIsolated" | "comb" | "thinShort";
 
@@ -82,7 +89,7 @@ export function flankDensity(
   const uy = (s.b[1] - s.a[1]) / L;
   const nx = -uy;
   const ny = ux;
-  const half = s.thickness / 2;
+  const half = Math.max(s.thickness, s.span ?? 0) / 2;
   const margin = Math.min(L / 4, s.thickness + 3);
   const dark = (t: number, sign: number, d: number): boolean | null => {
     const x = Math.round(s.a[0] + ux * t + sign * nx * d);
@@ -143,11 +150,18 @@ export function dominantThickness(segs: WallSegment[]): number {
  * (≥ 1 L sur les plans E1). À 1,6 L, les rangées de bureaux étaient écartées comme un escalier.
  */
 const COMB_GAP = 1.0;
+/**
+ * Écart maximal entre dents, rapporté à leur longueur. Marches, hachures et cabines sont
+ * serrées par rapport à leur longueur (≤ 0,6) ; des bureaux sont à peu près aussi larges que
+ * profonds (≥ 0,75). Indépendant de l'échelle : sur une affiche où le plan est petit, des
+ * bureaux tombent sous 1 L d'écart (aile sud des plans E1).
+ */
+const COMB_RATIO = 0.7;
 
 /**
  * Indices des segments qui forment un « peigne » : ≥ 3 traits axiaux parallèles, courts
- * (< 4 L), de longueur voisine (±35 %), qui se recouvrent, serrés (écart < 1 L) et
- * régulièrement espacés (écarts à ±40 % de leur médiane).
+ * (< 4 L), de longueur voisine (±35 %), qui se recouvrent, serrés (écart < 1 L et < 0,7 fois
+ * leur longueur) et régulièrement espacés (écarts à ±40 % de leur médiane).
  */
 export function findCombs(segs: WallSegment[], L: number): Set<number> {
   const out = new Set<number>();
@@ -180,6 +194,8 @@ export function findCombs(segs: WallSegment[], L: number): Set<number> {
       if (chain.length < 3) continue;
       const gaps = chain.slice(1).map((c, k) => c.fixed - chain[k]!.fixed);
       const med = [...gaps].sort((p, q) => p - q)[Math.floor(gaps.length / 2)]!;
+      const teeth = chain.map((c) => c.l).sort((p, q) => p - q);
+      if (med > COMB_RATIO * teeth[Math.floor(teeth.length / 2)]!) continue;
       if (gaps.every((g) => Math.abs(g - med) <= 0.4 * med)) chain.forEach((c) => out.add(c.i));
     }
   }
