@@ -3,7 +3,7 @@
  * - recoit SON pied en ESP-NOW (meme numero)
  * - alarme d'immobilite : pied ET torse immobiles 20 s -> pre-alarme, +10 s -> alarme
  * - bouton : 1 clic = je vais bien (arrete l'alarme), 2 clics = victime, appui 3 s = detresse
- * - emet en LoRa (869,525 MHz, SF7, 16 dBm) toutes les 2 s ; alarmes et victimes envoyees 3 fois
+ * - emet en LoRa (869,525 MHz, SF7, 16 dBm) toutes les 1 s ; alarmes et victimes envoyees 3 fois
  * - RELAIS : renvoie les messages des autres ceintures (3 sauts max, anti-doublon)
  * - sans MPU branche : continue en mode relais seul (pas d'alarme d'immobilite)
  *
@@ -59,7 +59,7 @@ const unsigned long T_PIED_PERDU = 3000;
 #define LORA_EIRP  16
 #define LORA_SF    7
 #define TTL_DEPART 3
-const unsigned long PERIODE_LORA = 2000;
+const unsigned long PERIODE_LORA = 1000;
 
 enum Etat { NORMAL, PREALARME, ALARME, DETRESSE };
 const char* NOM[] = {"NORMAL", "PRE-ALARME", "ALARME", "DETRESSE"};

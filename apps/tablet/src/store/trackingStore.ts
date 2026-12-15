@@ -20,6 +20,9 @@ export type ParticleMatch = MatchState & { filter: FilterState };
 
 export type SourceKind = "none" | "serial" | "simulation";
 
+/** Portion de trajet d'un étage quitté, figée en coordonnées du plan. */
+export type PastTrail = { teamId: string; levelId: string; points: Point[] };
+
 /** Passage franchi par un binôme alors que le plan y montre un mur. */
 export type DetectedOpening = {
   id: string;
@@ -41,6 +44,11 @@ type TrackingStoreState = {
   calibrations: Record<string, TeamCalibration>;
   /** Niveau choisi à la main par le chef, par binôme. */
   teamLevels: Record<string, string>;
+  /** Dernier changement d'étage par binôme : les mesures antérieures sont figées. */
+  floorSince: Record<string, number>;
+  pastTrails: PastTrail[];
+  /** Victimes d'un étage quitté : position figée, insensible aux recalages suivants. */
+  pinnedVictims: Record<string, Point>;
   /** Alarme acquittée : binôme → début (stateSince) de l'alarme acquittée. */
   acked: Record<string, number>;
   selectedTeam: string | null;
@@ -77,6 +85,9 @@ export const useTrackingStore = create<TrackingStoreState>((set) => ({
   tracking: EMPTY_TRACKING,
   calibrations: {},
   teamLevels: {},
+  floorSince: {},
+  pastTrails: [],
+  pinnedVictims: {},
   acked: {},
   selectedTeam: null,
   recalTeam: null,

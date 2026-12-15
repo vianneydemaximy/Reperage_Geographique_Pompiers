@@ -3,9 +3,8 @@
  * haut, un panneau par étape) ; une fois validé, consultation ; puis suivi du binôme.
  */
 import { useEffect, useMemo, useState } from "react";
-import { levelsTopDown, syncReferenceEntrance } from "@reperage/plan-schema";
+import { syncReferenceEntrance } from "@reperage/plan-schema";
 import {
-  addLevel,
   closeBuilding,
   deleteLevel,
   enterEditMode,
@@ -16,7 +15,6 @@ import {
   exportSvg,
   renameBuilding,
   renameLevel,
-  selectLevel,
 } from "../app/actions";
 import { cancelPlacingStart, cancelRecalibration, follow } from "../app/trackingActions";
 import { AlarmBanner } from "../components/AlarmBanner";
@@ -29,6 +27,7 @@ import { ReviewPanel } from "../components/ReviewPanel";
 import { Stepper } from "../components/Stepper";
 import { useElementSize } from "../components/hooks";
 import { ImportPanel } from "../components/ImportPanel";
+import { LevelBar } from "../components/LevelBar";
 import { PlanCanvas } from "../components/PlanCanvas";
 import { TrackingPanel } from "../components/TrackingPanel";
 import { ViewControls } from "../components/ViewControls";
@@ -180,6 +179,16 @@ export function BuildingScreen() {
           </span>
         </div>
         {editing && <Stepper current={step} hasPlan={hasPlan} />}
+        {/* Masqué pendant le suivi : l'écran du lieu cacherait les alarmes. */}
+        {ui.mode !== "track" && (
+          <button
+            className="btn"
+            onClick={() => ui.set({ siteFlow: "open" })}
+            title={building.address ?? "Associer une adresse à ce plan"}
+          >
+            <Icon name="pin" /> {building.site ? "Lieu" : "Adresse"}
+          </button>
+        )}
         {ui.mode === "track" && <span className="mode-badge track">Suivi</span>}
         {ui.mode === "consult" && (
           <button className="btn" onClick={enterEditMode}>
@@ -211,21 +220,6 @@ export function BuildingScreen() {
               style={{ position: "absolute", right: 0, top: 64, zIndex: 40, minWidth: 320 }}
               onClick={() => setShowMenu(false)}
             >
-              {editing && (
-                <button
-                  className="btn"
-                  onClick={() =>
-                    prompt(
-                      "Ajouter un niveau",
-                      "Libellé tel qu'écrit sur le plan (RDC, R+1, Niveau -1…)",
-                      "",
-                      (v) => v.trim() && addLevel(v.trim()),
-                    )
-                  }
-                >
-                  <Icon name="plus" /> Ajouter un niveau
-                </button>
-              )}
               {editing && level && (
                 <button
                   className="btn"
@@ -309,19 +303,8 @@ export function BuildingScreen() {
         </div>
       </header>
 
-      {building.levels.length > 1 && (
-        <nav className="levels" aria-label="Niveaux">
-          {levelsTopDown(building).map((l) => (
-            <button
-              key={l.id}
-              className={`btn ${l.id === level?.id ? "active" : ""}`}
-              onClick={() => selectLevel(l.id)}
-              aria-current={l.id === level?.id}
-            >
-              {l.label}
-            </button>
-          ))}
-        </nav>
+      {level && (ui.mode !== "track" || building.levels.length > 1) && (
+        <LevelBar building={building} levelId={level.id} />
       )}
 
       <AlarmBanner stage={stageSize} />

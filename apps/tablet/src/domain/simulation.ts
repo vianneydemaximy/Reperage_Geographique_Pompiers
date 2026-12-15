@@ -2,12 +2,12 @@
  * Fausse passerelle pour tester l'app sans le montage électronique.
  *
  * Elle reproduit le comportement des firmwares (hardware/firmware) :
- * - pied : la position avance par pas de 1,3 m (FOULEE) dans la direction
+ * - pied : la position avance par pas de 1 m (FOULEE) dans la direction
  *   de marche, dans le repère du pied (origine = allumage, x = direction
  *   initiale, y à droite) ;
  * - ceinture : immobile 20 s → PREALARME, +10 s → ALARME ; clic = « je vais
  *   bien », double clic = victime, appui long = DETRESSE ; trame toutes les
- *   2 s ± 150 ms et immédiatement à chaque changement d'état ;
+ *   1 s ± 150 ms et immédiatement à chaque changement d'état ;
  * - LoRa : pertes et relais aléatoires ;
  * - passerelle : MÊMES lignes JSON que passerelle.ino (même format printf).
  *
@@ -21,7 +21,7 @@ import type { Point } from "@reperage/plan-schema";
 import type { TrackingConfig } from "../config/tracking";
 import type { BeaconState } from "./telemetry";
 
-const STRIDE_M = 1.3; // FOULEE dans pied.ino
+const STRIDE_M = 1; // FOULEE dans pied.ino
 const WALK_SPEED = 1.1; // m/s, progression prudente en reconnaissance
 const T_PREALARM = 20;
 const T_ALARM = 10;

@@ -50,6 +50,8 @@ export type Dialog =
       inputMode?: "text" | "decimal";
       onSubmit: (v: string) => void;
     }
+  | { kind: "newPlan" }
+  | { kind: "addFloor" }
   | { kind: "versions" }
   | { kind: "preprocess" }
   | { kind: "pdfPage"; pages: number; onPick: (page: number) => void };
@@ -60,6 +62,8 @@ type UiState = {
   /** Étape du parcours une fois le plan analysé (Vérification, Repères, Prêt). */
   editStep: EditStep;
   levelId: string | null;
+  /** Écran du lieu : « new » = nouveau dossier par adresse, « open » = plan ouvert. */
+  siteFlow: "new" | "open" | null;
   tool: ToolId;
   toolOptions: ToolOptions;
   draft: Point[];
@@ -113,6 +117,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   mode: "edit",
   editStep: "review",
   levelId: null,
+  siteFlow: null,
   tool: "select",
   toolOptions: DEFAULT_TOOL_OPTIONS,
   draft: [],

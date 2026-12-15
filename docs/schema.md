@@ -19,6 +19,7 @@ La version 0.2.0 retire l'élément « Vous êtes ici » ; les plans 0.1.0 sont 
 Building
 ├── schemaVersion   "0.2.0"
 ├── id, name, address?
+├── site?                                                   lieu et données publiques (ci-dessous)
 ├── referenceEntrance? { levelId, elementId?, position, heading? }   entrée des secours
 ├── levels: Level[]
 ├── layers: Layer[]                                         réservé : positions IoT, zones de feu…
@@ -36,6 +37,14 @@ Level
 
 `scale.method`, du plus au moins fiable : `scaleBar`, `dimension` (cote), `manual`,
 `doorWidth` (estimation), `provisional` (défaut, 0,02 m/px, incertitude 1 = 100 %).
+
+## Lieu (`site`, facultatif)
+
+Renseigné quand le plan est associé à une adresse (voir `docs/adr/0028-adresse-et-fiche-batiment.md`) :
+`banId?`, `location` [longitude, latitude] WGS 84, `fetchedAt`, `footprints[]` (bâtiments BD TOPO
+retenus), `facts[]` (`key`, `label`, `value`, `source`), `notes?` et `imagery?` (identifiants des
+deux images enregistrées et leur emprise). Ces degrés ne sont **pas** reliés au repère en mètres
+du plan : le calage n'est pas encore fait.
 
 ## Entrée de référence et direction d'entrée
 

@@ -82,7 +82,7 @@ export const STEPS: Record<StepId, StepInfo> = {
     timeoutMs: 5_000,
   },
   cadence: {
-    label: "Rythme d'envoi régulier (≈ 2 s)",
+    label: "Rythme d'envoi régulier (≈ 1 s)",
     hint: "Trames trop espacées : portée, antennes, alimentation de la ceinture.",
     timeoutMs: 20_000,
   },

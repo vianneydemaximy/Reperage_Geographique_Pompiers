@@ -14,13 +14,16 @@ import {
   DEFAULT_CALIBRATION,
   beaconToPlan,
   engageAt,
-  planFrameFor,
+  initHeading,
   recalibrate,
+  rotationToArrow,
   relativeElevation,
   withRotation,
   uncertaintyRadius,
   type PlanFrame,
+  type TeamCalibration,
 } from "../domain/beaconFrame";
+import { frameForFloor, mapBetweenLevels, trailSegments } from "../domain/floors";
 import {
   levelGeometry,
   matchStep,
@@ -88,16 +91,22 @@ const alignedAt = new Map<string, number>();
 /** Repère d'un niveau, recalculé seulement si le niveau ou l'entrée change. */
 const frameCache = new WeakMap<
   Level,
-  { entrance: ReferenceEntrance | undefined; frame: PlanFrame }
+  {
+    entrance: ReferenceEntrance | undefined;
+    reference: Level | undefined;
+    frame: PlanFrame;
+  }
 >();
 
 /** Repère d'affichage d'un niveau (entrée et direction réglées, sinon murs ; axage de la config). */
 export function frameForLevel(level: Level): PlanFrame {
-  const entrance = plan().building?.referenceEntrance;
+  const building = plan().building;
+  const entrance = building?.referenceEntrance;
+  const reference = building?.levels.find((l) => l.id === entrance?.levelId);
   const hit = frameCache.get(level);
-  if (hit && hit.entrance === entrance) return hit.frame;
-  const frame = planFrameFor(level, entrance?.position, TRACKING_CONFIG, entrance?.heading);
-  frameCache.set(level, { entrance, frame });
+  if (hit && hit.entrance === entrance && hit.reference === reference) return hit.frame;
+  const frame = frameForFloor(building, level, TRACKING_CONFIG);
+  frameCache.set(level, { entrance, reference, frame });
   return frame;
 }
 
@@ -325,13 +334,15 @@ function handleLine(line: string) {
     // Dès qu'un point de départ est posé, la 1re trame d'un binôme est engagée sur ce point.
     const team = state.teams[msg.id];
     const entrance = plan().building?.referenceEntrance;
-    if (!tk().placingStart && tk().autoEngage && team && !tk().calibrations[msg.id]) {
+    // Pied non relié : sa position sauterait à la reconnexion, on attend pour engager.
+    const ready = msg.footOk !== false;
+    if (!tk().placingStart && tk().autoEngage && ready && team && !tk().calibrations[msg.id]) {
       climbedFloorAnnounced.delete(msg.id);
       alignedAt.set(msg.id, now);
       tk().set({
         calibrations: {
           ...tk().calibrations,
-          [msg.id]: engageAt(team.position, team.distance, 0, team.elevation ?? 0),
+          [msg.id]: startCalibration(team, 0),
         },
         ...(entrance && !tk().teamLevels[msg.id]
           ? { teamLevels: { ...tk().teamLevels, [msg.id]: entrance.levelId } }
@@ -350,8 +361,11 @@ function handleLine(line: string) {
         });
       }
     }
-    alignHeadingOnWalls(msg.id, now);
-    matchTeam(msg.id, now);
+    // Tant que la direction de départ est inconnue, rien n'est confronté aux murs.
+    if (!initTeamHeading(msg.id)) {
+      alignHeadingOnWalls(msg.id, now);
+      matchTeam(msg.id, now);
+    }
   } else {
     // Victime : on retient la position affichée (recalée) du binôme à cet instant.
     const victim = state.victims[state.victims.length - 1];
@@ -392,6 +406,9 @@ function resetSession() {
     tracking: EMPTY_TRACKING,
     calibrations: {},
     teamLevels: {},
+    floorSince: {},
+    pastTrails: [],
+    pinnedVictims: {},
     acked: {},
     selectedTeam: null,
     recalTeam: null,
@@ -514,6 +531,35 @@ export function toggleSound(): void {
   tk().set({ soundOn: on });
 }
 
+/**
+ * Calage d'un binôme qui s'engage. Avec la passerelle, sa direction reste à déterminer
+ * (sauf si la trame donne le cap du pied) ; la simulation est déjà dans le repère du plan.
+ */
+function startCalibration(team: Team, rotationDeg: number): TeamCalibration {
+  const cal = engageAt(team.position, team.distance, rotationDeg, team.elevation ?? 0);
+  if (tk().source !== "serial") return cal;
+  const level = plan().building?.levels.find((l) => l.id === teamLevelId(team));
+  if (team.headingSource === "compass" && team.heading !== null && level)
+    return { ...cal, rotationDeg: rotationToArrow(team.heading, frameForLevel(level).mirror) };
+  return { ...cal, awaitingHeading: true };
+}
+
+/** Fixe la direction de départ sur les premiers pas. true tant qu'elle reste inconnue. */
+function initTeamHeading(id: string): boolean {
+  const team = tk().tracking.teams[id];
+  const cal = tk().calibrations[id];
+  if (!team || !cal?.awaitingHeading) return false;
+  const level = plan().building?.levels.find((l) => l.id === teamLevelId(team));
+  const next =
+    level &&
+    initHeading(team.position, cal, frameForLevel(level).mirror, TRACKING_CONFIG.headingInitMinM);
+  if (!next) return true;
+  tk().set({ calibrations: { ...tk().calibrations, [id]: next } });
+  resetMatching(id);
+  journal(id, "Direction de départ fixée sur les premiers pas");
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Actions du chef
 // ---------------------------------------------------------------------------
@@ -526,11 +572,50 @@ function journal(teamId: string, text: string) {
   st.set({ tracking: logEvent(st.tracking, teamId, "info", text, Date.now()) });
 }
 
+/**
+ * Le binôme quitte son étage : ce qui y a été tracé et signalé est figé tel qu'affiché,
+ * pour que les calages faits ensuite sur un autre étage ne le déplacent pas.
+ */
+function freezeFloor(id: string): void {
+  const team = teamOf(id);
+  const levelId = team ? teamLevelId(team) : null;
+  const level = plan().building?.levels.find((l) => l.id === levelId);
+  if (!team || !level) return;
+  const st = tk();
+  const cal = calOf(id);
+  const frame = frameForLevel(level);
+  const toPlan = (p: Point) => beaconToPlan(p, cal, frame);
+  const segments = trailSegments(
+    team.trail,
+    level.id,
+    toPlan,
+    shownMatch(st, id) ?? null,
+    st.floorSince[id],
+  );
+  const pinned = { ...st.pinnedVictims };
+  for (const v of st.tracking.victims) {
+    if (v.teamId !== id || v.levelId !== level.id || pinned[v.id]) continue;
+    pinned[v.id] =
+      st.snapMode !== "off" && st.victimPositions[v.id]
+        ? st.victimPositions[v.id]!
+        : toPlan(v.position);
+  }
+  st.set({
+    pastTrails: [
+      ...st.pastTrails,
+      ...segments.map((points) => ({ teamId: id, levelId: level.id, points })),
+    ],
+    pinnedVictims: pinned,
+    floorSince: { ...st.floorSince, [id]: Date.now() },
+  });
+}
+
 /** « Engager » : le binôme est à l'entrée de secours, sa position actuelle devient l'origine. */
 export function engageTeam(id: string): void {
   const team = teamOf(id);
   if (!team) return;
   const b = plan().building;
+  if (b?.referenceEntrance && teamLevelId(team) !== b.referenceEntrance.levelId) freezeFloor(id);
   const st = tk();
   const teamLevels = { ...st.teamLevels };
   if (b?.referenceEntrance) teamLevels[id] = b.referenceEntrance.levelId;
@@ -538,7 +623,7 @@ export function engageTeam(id: string): void {
   st.set({
     calibrations: {
       ...st.calibrations,
-      [id]: engageAt(team.position, team.distance, calOf(id).rotationDeg, team.elevation ?? 0),
+      [id]: startCalibration(team, calOf(id).rotationDeg),
     },
     teamLevels,
   });
@@ -559,10 +644,11 @@ export function cancelRecalibration(): void {
 
 /** Appelé par le plan quand le chef touche la vraie position du binôme. */
 export function recalibrateAt(p: Point, level: Level): void {
-  const st = tk();
-  const id = st.recalTeam;
+  const id = tk().recalTeam;
   const team = id ? teamOf(id) : undefined;
   if (!id || !team) return;
+  if (teamLevelId(team) !== level.id) freezeFloor(id);
+  const st = tk();
   const cal = recalibrate(team.position, p, calOf(id), frameForLevel(level), team.distance);
   st.set({
     calibrations: { ...st.calibrations, [id]: cal },
@@ -573,20 +659,42 @@ export function recalibrateAt(p: Point, level: Level): void {
   journal(id, `Recalé par le chef (${level.label})`);
 }
 
-/** Étage choisi à la main par le chef (la balise n'envoie pas encore l'étage). */
+/**
+ * Étage choisi à la main par le chef (la balise n'envoie pas encore l'étage). Le binôme
+ * apparaît au même endroit du bâtiment qu'à l'étage quitté, avec la même direction.
+ */
 export function setTeamLevel(id: string, levelId: string): void {
-  const st = tk();
-  st.set({ teamLevels: { ...st.teamLevels, [id]: levelId } });
+  const levels = plan().building?.levels ?? [];
+  const to = levels.find((l) => l.id === levelId);
+  if (!to) return;
+  const team = teamOf(id);
+  const where = team ? teamPlanPosition(team) : null;
+  const from = levels.find((l) => l.id === where?.levelId);
+  if (from?.id === to.id) return;
+  if (team && where && from) {
+    freezeFloor(id);
+    const cal = calOf(id);
+    const target = mapBetweenLevels(where.p, from, to);
+    const moved = recalibrate(team.position, target, cal, frameForLevel(to), team.distance);
+    // La position reste supposée : l'incertitude accumulée n'est pas remise à zéro.
+    tk().set({
+      calibrations: {
+        ...tk().calibrations,
+        [id]: { ...moved, distanceAtCalibration: cal.distanceAtCalibration },
+      },
+    });
+  }
+  tk().set({ teamLevels: { ...tk().teamLevels, [id]: levelId } });
   resetMatching(id);
-  const label = plan().building?.levels.find((l) => l.id === levelId)?.label ?? levelId;
-  journal(id, `Étage changé par le chef : ${label}`);
+  journal(id, `Étage changé par le chef : ${to.label}`);
 }
 
 /** Jauge d'orientation : fait pivoter le trajet du binôme autour de son départ. */
 export function setTeamRotation(id: string, deg: number): void {
   const st = tk();
   const rotationDeg = Math.max(-180, Math.min(180, Math.round(deg)));
-  st.set({ calibrations: { ...st.calibrations, [id]: { ...calOf(id), rotationDeg } } });
+  const cal = { ...calOf(id), rotationDeg, awaitingHeading: false };
+  st.set({ calibrations: { ...st.calibrations, [id]: cal } });
   resetMatching(id);
 }
 
@@ -600,6 +708,7 @@ export function clearTrace(): void {
     );
   st.set({
     tracking: clearTrails(st.tracking, now),
+    pastTrails: [],
     matching: restart(st.matching),
     particles: restart(st.particles) as Record<string, ParticleMatch>,
   });
@@ -629,12 +738,7 @@ export function placeStartAt(p: Point, level: Level): void {
   climbedFloorAnnounced.clear();
   alignedAt.clear();
   for (const team of Object.values(st.tracking.teams)) {
-    calibrations[team.id] = engageAt(
-      team.position,
-      team.distance,
-      calOf(team.id).rotationDeg,
-      team.elevation ?? 0,
-    );
+    calibrations[team.id] = startCalibration(team, calOf(team.id).rotationDeg);
     teamLevels[team.id] = level.id;
   }
   // Le repère a changé : on engage les binômes sur ce point et on repart d'un tracé propre.
@@ -642,6 +746,8 @@ export function placeStartAt(p: Point, level: Level): void {
     calibrations,
     teamLevels,
     tracking: clearTrails(st.tracking, now),
+    floorSince: {},
+    pastTrails: [],
     placingStart: false,
     autoEngage: true,
     matching: {},

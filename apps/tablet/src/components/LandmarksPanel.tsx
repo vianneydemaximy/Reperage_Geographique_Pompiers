@@ -21,7 +21,8 @@ export function LandmarksPanel({ building, level }: { building: Building; level:
       ? null
       : ((Math.round((entrance.heading * 180) / Math.PI) % 360) + 360) % 360;
   const doorEstimate = estimateScaleFromDoors(level);
-  const both = done.scale && done.entrance;
+  const hasEntrance = done.entrance || Boolean(done.entranceElsewhere);
+  const both = done.scale && hasEntrance;
 
   return (
     <StepPanel
@@ -104,15 +105,17 @@ export function LandmarksPanel({ building, level }: { building: Building; level:
         )}
       </div>
 
-      <div className={`landmark ${done.entrance ? "is-done" : ""}`}>
+      <div className={`landmark ${hasEntrance ? "is-done" : ""}`}>
         <div className="landmark-head">
-          <span className="badge-num">{done.entrance ? <Icon name="check" size={16} /> : 2}</span>
+          <span className="badge-num">{hasEntrance ? <Icon name="check" size={16} /> : 2}</span>
           <div className="grow">
             <strong>Entrée des secours</strong>
             <p className="muted small">
               {entrance
                 ? "Placée (cercle orange). Le suivi part de ce point."
-                : "La porte par laquelle le binôme entre dans le bâtiment."}
+                : done.entranceElsewhere
+                  ? `Déjà placée sur l'étage « ${done.entranceElsewhere} » : rien à faire ici.`
+                  : "La porte par laquelle le binôme entre dans le bâtiment."}
             </p>
           </div>
         </div>
@@ -125,10 +128,15 @@ export function LandmarksPanel({ building, level }: { building: Building; level:
           </div>
         ) : (
           <button
-            className={`btn ${done.entrance ? "" : done.scale ? "primary" : ""}`}
+            className={`btn ${hasEntrance ? "" : done.scale ? "primary" : ""}`}
             onClick={() => ui.setTool("entrance")}
           >
-            <Icon name="enter" /> {entrance ? "Déplacer l'entrée" : "Désigner l'entrée des secours"}
+            <Icon name="enter" />{" "}
+            {entrance
+              ? "Déplacer l'entrée"
+              : done.entranceElsewhere
+                ? "Déplacer l'entrée sur cet étage"
+                : "Désigner l'entrée des secours"}
           </button>
         )}
         {entrance && (

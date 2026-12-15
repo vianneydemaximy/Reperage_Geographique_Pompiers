@@ -1,8 +1,9 @@
 /** Accueil : démarrer un plan, rouvrir ceux enregistrés sur l'appareil. */
 import { useEffect, useRef, useState } from "react";
-import { importBuildingJson, newPlanFromFile, openBuildingById } from "../app/actions";
+import { importBuildingJson, openBuildingById } from "../app/actions";
 import { follow } from "../app/trackingActions";
 import { Icon } from "../components/Icon";
+import { hasDrawing } from "../domain/site";
 import { deleteBuilding, listBuildings, type BuildingRow } from "../services/db";
 import { useUiStore } from "../store/uiStore";
 
@@ -78,10 +79,6 @@ export function HomeScreen() {
   const refresh = () => void listBuildings().then(setRows);
   useEffect(refresh, []);
 
-  const camera = useRef<HTMLInputElement>(null);
-  const planFile = useRef<HTMLInputElement>(null);
-  const onPlan = (f: File | undefined) => f && void newPlanFromFile(f);
-
   const askDelete = (r: BuildingRow) =>
     ui.set({
       dialog: {
@@ -104,7 +101,7 @@ export function HomeScreen() {
           </span>
           Repérage
         </span>
-        <span className="pill">Hors ligne · données sur l'appareil</span>
+        <span className="pill">Données sur l'appareil</span>
       </header>
 
       <section className="home-hero">
@@ -122,28 +119,9 @@ export function HomeScreen() {
             <strong>Numériser un plan</strong>
             <span>Une photo suffit. Vous corrigez ensuite si besoin.</span>
           </div>
-          <button className="btn primary" onClick={() => camera.current?.click()}>
-            <Icon name="camera" /> Prendre une photo
+          <button className="btn primary" onClick={() => ui.set({ dialog: { kind: "newPlan" } })}>
+            <Icon name="plus" /> Nouveau plan
           </button>
-          <button className="btn" onClick={() => planFile.current?.click()}>
-            <Icon name="folder" /> Importer un fichier
-          </button>
-          <input
-            ref={camera}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={(e) => onPlan(e.target.files?.[0])}
-          />
-          <input
-            ref={planFile}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.heic"
-            hidden
-            data-testid="new-plan-file"
-            onChange={(e) => onPlan(e.target.files?.[0])}
-          />
         </div>
 
         <div className="home-links">
@@ -170,21 +148,29 @@ export function HomeScreen() {
             <div key={r.id} className="card">
               <div className="grow">
                 <strong>{r.name}</strong>
+                {r.data.address && r.data.address !== r.name && (
+                  <div className="muted">{r.data.address}</div>
+                )}
                 <div className="muted">
-                  {r.data.levels.length} niveau{r.data.levels.length > 1 ? "x" : ""},{" "}
+                  {!hasDrawing(r.data)
+                    ? "sans plan"
+                    : `${r.data.levels.length} niveau${r.data.levels.length > 1 ? "x" : ""}`}
+                  ,{" "}
                   {r.data.metadata.status === "validated"
                     ? `validé (v${r.data.metadata.version})`
                     : "brouillon"}
                   , modifié le {new Date(r.updatedAt).toLocaleDateString("fr-FR")}
                 </div>
               </div>
-              <button
-                className="btn primary"
-                onClick={() => void openBuildingById(r.id).then(follow)}
-                aria-label={`Suivre ${r.name}`}
-              >
-                <Icon name="radio" /> Suivre
-              </button>
+              {hasDrawing(r.data) && (
+                <button
+                  className="btn primary"
+                  onClick={() => void openBuildingById(r.id).then(follow)}
+                  aria-label={`Suivre ${r.name}`}
+                >
+                  <Icon name="radio" /> Suivre
+                </button>
+              )}
               <button className="btn" onClick={() => void openBuildingById(r.id)}>
                 Ouvrir
               </button>

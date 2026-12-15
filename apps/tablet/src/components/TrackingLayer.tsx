@@ -14,6 +14,7 @@ import {
   relativeElevation,
   uncertaintyRadius,
 } from "../domain/beaconFrame";
+import { trailSegments } from "../domain/floors";
 import { isAlarm, resolveLevel, type Team } from "../domain/tracking";
 import { frameForLevel } from "../app/trackingActions";
 import { usePlanStore } from "../store/planStore";
@@ -69,6 +70,9 @@ export function TrackingLayer({
     particles,
     openings,
     victimPositions,
+    floorSince,
+    pastTrails,
+    pinnedVictims,
   } = useTrackingStore();
   const angles = useRef<Record<string, number>>({});
   const teams = Object.values(tracking.teams);
@@ -112,42 +116,33 @@ export function TrackingLayer({
         ))}
       </defs>
 
-      {/* Trajets : un segment par passage continu sur ce niveau. */}
+      {/* Trajets : les portions figées des passages précédents, puis le trajet en cours. */}
       {teams.map((t) => {
-        const segs: Point[][] = [];
-        let cur: Point[] = [];
-        const flush = () => {
-          if (cur.length) segs.push(cur);
-          cur = [];
-        };
-        // Avant le début du recalage : trajet mesuré ; ensuite : trajet recalé.
-        const m = matchOf(t.id);
-        const since = m?.trail[0]?.at ?? Infinity;
-        for (const tp of t.trail) {
-          if (tp.at >= since) break;
-          if (tp.levelId === level.id) cur.push(toPlan(t.id, tp.p));
-          else flush();
-        }
-        for (const mp of m?.trail ?? []) {
-          if (mp.gap) flush();
-          cur.push(mp.p);
-        }
-        flush();
-        return segs
-          .filter((s) => s.length > 1)
-          .map((s, i) => (
-            <polyline
-              key={`${t.id}-${i}`}
-              points={s.map(([x, y]) => `${x},${y}`).join(" ")}
-              fill="none"
-              stroke={teamColor(t)}
-              strokeOpacity={0.75}
-              strokeWidth={sym * 0.14}
-              strokeDasharray={`${sym * 0.35} ${sym * 0.25}`}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ));
+        const segments = [
+          ...pastTrails
+            .filter((p) => p.teamId === t.id && p.levelId === level.id)
+            .map((p) => p.points),
+          ...trailSegments(
+            t.trail,
+            level.id,
+            (p) => toPlan(t.id, p),
+            matchOf(t.id),
+            floorSince[t.id],
+          ),
+        ];
+        return segments.map((points, i) => (
+          <polyline
+            key={`${t.id}-${i}`}
+            points={points.map(([x, y]) => `${x},${y}`).join(" ")}
+            fill="none"
+            stroke={teamColor(t)}
+            strokeOpacity={0.75}
+            strokeWidth={sym * 0.14}
+            strokeDasharray={`${sym * 0.35} ${sym * 0.25}`}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ));
       })}
 
       {/* Direction d'entrée : axe de départ des trajets (cap 0° du pied). */}
@@ -209,9 +204,10 @@ export function TrackingLayer({
         .filter((v) => v.levelId === level.id)
         .map((v) => {
           const [x, y] =
-            snapMode !== "off" && victimPositions[v.id]
+            pinnedVictims[v.id] ??
+            (snapMode !== "off" && victimPositions[v.id]
               ? victimPositions[v.id]!
-              : toPlan(v.teamId, v.position);
+              : toPlan(v.teamId, v.position));
           const s = sym * 0.9;
           const time = new Date(v.at).toLocaleTimeString("fr-FR").slice(0, 5);
           return (

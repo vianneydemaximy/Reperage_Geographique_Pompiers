@@ -3,7 +3,7 @@
  * l'étape concernée), puis une seule action : valider le plan.
  */
 import type { Building, Level } from "@reperage/plan-schema";
-import { addLevel, goToStep, validatePlan } from "../app/actions";
+import { goToStep, validatePlan } from "../app/actions";
 import { landmarks, legendRows, unidentifiedQueue, type WizardStep } from "../domain/wizard";
 import { useUiStore } from "../store/uiStore";
 import { Icon } from "./Icon";
@@ -48,11 +48,16 @@ export function FinishPanel({ building, level }: { building: Building; level: Le
       step: "landmarks",
     },
     {
-      ok: marks.entrance,
-      title: marks.entrance ? "Entrée des secours placée" : "Entrée des secours non placée",
+      ok: marks.entrance || Boolean(marks.entranceElsewhere),
+      title:
+        marks.entrance || marks.entranceElsewhere
+          ? "Entrée des secours placée"
+          : "Entrée des secours non placée",
       text: marks.entrance
         ? "Point de départ du suivi."
-        : "Le suivi n'aura pas de point de départ.",
+        : marks.entranceElsewhere
+          ? `Sur l'étage « ${marks.entranceElsewhere} ».`
+          : "Le suivi n'aura pas de point de départ.",
       step: "landmarks",
     },
   ];
@@ -98,20 +103,8 @@ export function FinishPanel({ building, level }: { building: Building; level: Le
         ))}
       </ul>
       <section className="quiet-actions">
-        <button
-          className="btn"
-          onClick={() =>
-            ui.set({
-              dialog: {
-                kind: "prompt",
-                title: "Ajouter un niveau",
-                label: "Libellé tel qu'écrit sur le plan (RDC, R+1, Niveau -1…)",
-                onSubmit: (v) => v.trim() && addLevel(v.trim()),
-              },
-            })
-          }
-        >
-          <Icon name="plus" /> Ajouter un autre niveau
+        <button className="btn" onClick={() => ui.set({ dialog: { kind: "addFloor" } })}>
+          <Icon name="plus" /> Ajouter un autre étage
         </button>
       </section>
     </StepPanel>

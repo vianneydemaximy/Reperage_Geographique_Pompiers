@@ -1,6 +1,7 @@
 /** Étape « Photo » : photographier le plan d'évacuation (ou importer une image, un PDF). */
 import { useRef } from "react";
-import { cancelRetake, importFile } from "../app/actions";
+import { cancelRetake, deleteLevel, importFile } from "../app/actions";
+import { usePlanStore } from "../store/planStore";
 import { WIZARD_STEPS } from "../domain/wizard";
 import { Icon } from "./Icon";
 
@@ -16,6 +17,7 @@ export function ImportPanel({
   const camera = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const onFile = (f: File | undefined) => f && void importFile(f);
+  const others = usePlanStore((s) => (s.building?.levels.length ?? 0) > 1);
   return (
     <div className="body">
       <div className="stage import-stage">
@@ -36,6 +38,11 @@ export function ImportPanel({
           {hasPlan && (
             <button className="btn link" onClick={() => cancelRetake(levelId)}>
               Garder le plan actuel
+            </button>
+          )}
+          {!hasPlan && others && (
+            <button className="btn link" onClick={() => deleteLevel(levelId)}>
+              Annuler cet étage
             </button>
           )}
           <input

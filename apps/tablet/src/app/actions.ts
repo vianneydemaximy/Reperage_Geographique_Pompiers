@@ -111,7 +111,13 @@ export async function newPlanFromFile(file: File): Promise<void> {
 export function openBuilding(b: Building): void {
   plan().open(b);
   ui().set({
-    levelId: b.levels[0]?.id ?? null,
+    // On ouvre sur l'étage d'entrée, sinon le rez-de-chaussée.
+    levelId:
+      b.referenceEntrance?.levelId ??
+      b.levels.find((l) => l.order === 0)?.id ??
+      b.levels[0]?.id ??
+      null,
+    siteFlow: null,
     mode: b.metadata.status === "validated" ? "consult" : "edit",
     editStep: "review",
     selectedId: null,
@@ -130,7 +136,7 @@ export async function openBuildingById(id: string): Promise<void> {
 
 export function closeBuilding(): void {
   plan().close();
-  ui().set({ levelId: null, work: {} });
+  ui().set({ levelId: null, siteFlow: null, work: {} });
 }
 
 export function renameBuilding(name: string): void {
@@ -156,11 +162,20 @@ export function setFloor(levelId: string, label: string, order: number): void {
   plan().commit(updateLevel(levelId, (l) => ({ ...l, label, order })));
 }
 
-export function addLevel(label: string): void {
-  const order = guessLevelOrder(label) ?? plan().building?.levels.length ?? 0;
+/** Ajoute un étage et passe à la prise de sa photo (depuis la consultation aussi). */
+export function addLevel(label: string, rank?: number): void {
+  const order = rank ?? guessLevelOrder(label) ?? plan().building?.levels.length ?? 0;
   const level = createLevel(label, order);
   plan().commit((b) => ({ ...b, levels: [...b.levels, level] }));
-  ui().set({ levelId: level.id, selectedId: null, draft: [] });
+  ui().set({
+    levelId: level.id,
+    mode: "edit",
+    editStep: "review",
+    tool: "select",
+    selectedId: null,
+    draft: [],
+    fitRequest: ui().fitRequest + 1,
+  });
 }
 
 export function renameLevel(levelId: string, label: string): void {
@@ -169,7 +184,15 @@ export function renameLevel(levelId: string, label: string): void {
 }
 
 export function deleteLevel(levelId: string): void {
-  plan().commit((b) => ({ ...b, levels: b.levels.filter((l) => l.id !== levelId) }));
+  plan().commit((b) => {
+    const { referenceEntrance, ...rest } = b;
+    return {
+      ...rest,
+      // L'entrée des secours disparaît avec son étage.
+      ...(referenceEntrance && referenceEntrance.levelId !== levelId ? { referenceEntrance } : {}),
+      levels: b.levels.filter((l) => l.id !== levelId),
+    };
+  });
   ui().set({ levelId: plan().building?.levels[0]?.id ?? null });
 }
 

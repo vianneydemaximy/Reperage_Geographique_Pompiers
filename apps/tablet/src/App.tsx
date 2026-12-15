@@ -3,6 +3,7 @@ import { startAutoSave } from "./app/actions";
 import { DialogHost } from "./components/Dialogs";
 import { BuildingScreen } from "./screens/BuildingScreen";
 import { HomeScreen } from "./screens/HomeScreen";
+import { SiteScreen } from "./screens/SiteScreen";
 import { requestPersistentStorage } from "./services/db";
 import { warmUp } from "./services/pipeline";
 import { usePlanStore } from "./store/planStore";
@@ -10,7 +11,7 @@ import { useUiStore } from "./store/uiStore";
 
 export function App() {
   const hasBuilding = usePlanStore((s) => s.building !== null);
-  const { theme, busy, toast } = useUiStore();
+  const { theme, busy, toast, siteFlow } = useUiStore();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -26,7 +27,7 @@ export function App() {
 
   return (
     <>
-      {hasBuilding ? <BuildingScreen /> : <HomeScreen />}
+      {siteFlow ? <SiteScreen /> : hasBuilding ? <BuildingScreen /> : <HomeScreen />}
       <DialogHost />
       {busy && (
         <div className="busy" role="alert" aria-busy="true">

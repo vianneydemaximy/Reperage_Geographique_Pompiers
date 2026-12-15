@@ -7,7 +7,12 @@ import { validateBuilding, type Building } from "@reperage/plan-schema";
 import type { CaptureEntry } from "../domain/dataCheck";
 
 export type BuildingRow = { id: string; name: string; updatedAt: string; data: Building };
-export type ImageRow = { id: string; blob: Blob; createdAt: string; kind: "source" | "rectified" };
+export type ImageRow = {
+  id: string;
+  blob: Blob;
+  createdAt: string;
+  kind: "source" | "rectified" | "map";
+};
 export type VersionRow = {
   id: string;
   buildingId: string;
@@ -93,6 +98,9 @@ export async function deleteBuilding(id: string): Promise<void> {
   const versions = await db.versions.where("buildingId").equals(id).toArray();
   const imageIds = new Set<string>();
   for (const data of [b?.data, ...versions.map((v) => v.data)]) {
+    const maps = data?.site?.imagery;
+    if (maps?.satelliteImageId) imageIds.add(maps.satelliteImageId);
+    if (maps?.streetImageId) imageIds.add(maps.streetImageId);
     for (const l of data?.levels ?? []) {
       if (l.source?.imageId) imageIds.add(l.source.imageId);
       if (l.source?.rectifiedImageId) imageIds.add(l.source.rectifiedImageId);

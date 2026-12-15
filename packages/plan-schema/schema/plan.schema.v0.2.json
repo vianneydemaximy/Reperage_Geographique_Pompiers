@@ -17,6 +17,151 @@
     "address": {
       "type": "string"
     },
+    "site": {
+      "type": "object",
+      "properties": {
+        "banId": {
+          "description": "Identifiant de l'adresse (Base Adresse Nationale)",
+          "type": "string"
+        },
+        "location": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "fetchedAt": {
+          "description": "Date de récupération des données (ISO 8601)",
+          "type": "string"
+        },
+        "footprints": {
+          "description": "Bâtiments retenus par l'utilisateur",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "Identifiant BD TOPO du bâtiment",
+                "type": "string"
+              },
+              "rings": {
+                "description": "Contours extérieurs",
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "minItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  }
+                }
+              },
+              "heightMeters": {
+                "type": "number"
+              },
+              "floors": {
+                "description": "Nombre d'étages selon la BD TOPO (peu fiable)",
+                "type": "number"
+              },
+              "usage": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "rings"
+            ]
+          }
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "description": "Identifiant de l'information (ex. floors, heating)",
+                "type": "string"
+              },
+              "label": {
+                "description": "Libellé affiché",
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "source": {
+                "description": "Base d'origine, ou « Saisie manuelle »",
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "label",
+              "value",
+              "source"
+            ]
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "imagery": {
+          "type": "object",
+          "properties": {
+            "satelliteImageId": {
+              "description": "Identifiant unique (UUID ou équivalent)",
+              "type": "string",
+              "minLength": 1
+            },
+            "streetImageId": {
+              "description": "Identifiant unique (UUID ou équivalent)",
+              "type": "string",
+              "minLength": 1
+            },
+            "bounds": {
+              "description": "Emprise des deux images [ouest, sud, est, nord] en degrés",
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            }
+          },
+          "required": [
+            "bounds"
+          ]
+        }
+      },
+      "required": [
+        "location",
+        "fetchedAt",
+        "footprints",
+        "facts"
+      ]
+    },
     "referenceEntrance": {
       "type": "object",
       "properties": {

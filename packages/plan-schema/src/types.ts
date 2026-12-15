@@ -18,6 +18,9 @@ import type {
   RoomSchema,
   ScaleMethodSchema,
   ScaleSchema,
+  SiteSchema,
+  SiteFactSchema,
+  SiteFootprintSchema,
   SourceImageSchema,
   StairSchema,
   WallSchema,
@@ -25,6 +28,9 @@ import type {
 } from "./schema";
 
 export type Point = z.output<typeof PointSchema>;
+export type Site = z.output<typeof SiteSchema>;
+export type SiteFact = z.output<typeof SiteFactSchema>;
+export type SiteFootprint = z.output<typeof SiteFootprintSchema>;
 export type ElementStatus = z.output<typeof ElementStatusSchema>;
 export type ElementSource = z.output<typeof ElementSourceSchema>;
 export type Wall = z.output<typeof WallSchema>;

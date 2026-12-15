@@ -31,22 +31,66 @@ Adafruit_BNO055 bno = Adafruit_BNO055(55, 0x28, &Wire);
 uint8_t diffusion[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 MessagePied msg = {ID_PIED, 0, 0, 0, 0, 0, 0};
 
-const float FOULEE = 1.3;                         // m par pas de CE pied (a calibrer)
-const float SEUIL_ACC = 1.5, SEUIL_GYRO = 60.0;   // detection d'un pas
+const float FOULEE = 1.0;                         // m par pas de CE pied (a calibrer)
+// Fin d'un pas jugee sur la rotation seule : a l'appui, l'acceleration reste agitee.
+const float SEUIL_GYRO = 60.0;                    // deg/s, au-dessus le pied est en mouvement
+const float SEUIL_PIC_GYRO = 100.0;               // rotation minimale atteinte pendant un pas
 const float BOUGE_ACC = 0.6, BOUGE_GYRO = 15.0;   // detection d'un petit mouvement
-const unsigned long PIED_POSE_MS = 80;
+const unsigned long PIED_POSE_MS = 40;            // calme qui signale le pied pose
+const unsigned long DUREE_MIN_MS = 200;           // plus court : choc, pas un pas
+const unsigned long ECART_MIN_PAS_MS = 500;       // evite de compter deux fois un meme pas
+// Marche rapide : le pied n'est pas toujours calme entre deux pas. Un nouveau balancement
+// (rotation retombee puis repartie) termine alors le pas precedent. A regler sur essais.
+const float SEUIL_CREUX = 120.0;                  // deg/s, la rotation retombe
+const float SEUIL_REPRISE = 250.0;                // deg/s, nouveau balancement
+const unsigned long PERIODE_MIN_PAS_MS = 750;     // duree minimale d'un pas enchaine
 const float SEUIL_DZ_ESCALIER = 0.14;             // elevation minimale d'un pas d'escalier (m)
 const float MAX_DZ_PAS = 0.50;                    // borne par pas (anti-pic)
 
-bool enMouvement = false;
+bool enMouvement = false, creux = false;
 unsigned long debutMouvement = 0, debutImmobile = 0, dernierEnvoi = 0, dernierBouge = 0;
-unsigned long dernierImu = 0, finSwing = 0;
+unsigned long dernierImu = 0, finSwing = 0, dernierPas = 0;
 float picGyro = 0;
 float vzPas = 0, dzPas = 0, vzFin = 0, dzFin = 0;
 
 void envoyer() {
   esp_now_send(diffusion, (uint8_t*)&msg, sizeof(msg));
   dernierEnvoi = millis();
+}
+
+// Remet a zero les mesures du mouvement en cours, qui commence a l'instant t.
+void demarrerMouvement(unsigned long t) {
+  debutMouvement = t;
+  finSwing = t;
+  creux = false;
+  picGyro = 0;
+  vzPas = 0;
+  dzPas = 0;
+  vzFin = 0;
+  dzFin = 0;
+}
+
+// Ajoute un pas dans la direction du cap, l'envoie et l'affiche.
+void compterPas(unsigned long duree, const char* origine) {
+  msg.pas++;
+  float rad = msg.cap * PI / 180.0;
+  msg.x += FOULEE * cos(rad);
+  msg.y += FOULEE * sin(rad);
+
+  // Heuristique escaliers : double integration verticale sur le pas avec remise a zero (ZUPT).
+  float tSwing = (finSwing > debutMouvement) ? (finSwing - debutMouvement) / 1000.0f : 0.0f;
+  if (tSwing > 0.15f && tSwing < 2.0f) {
+    float dz = dzFin - 0.5f * vzFin * tSwing;
+    if (fabs(dz) >= SEUIL_DZ_ESCALIER) {
+      if (dz > MAX_DZ_PAS) dz = MAX_DZ_PAS;
+      if (dz < -MAX_DZ_PAS) dz = -MAX_DZ_PAS;
+      msg.z += dz;
+    }
+  }
+
+  envoyer();
+  Serial.printf("PAS %d  cap=%5.1f  x=%6.2f  y=%6.2f  z=%5.2f  duree=%lu ms  pic=%.0f %s\n",
+                msg.pas, msg.cap, msg.x, msg.y, msg.z, duree, picGyro, origine);
 }
 
 void setup() {
@@ -87,22 +131,22 @@ void loop() {
   if (accN > BOUGE_ACC || gyrN > BOUGE_GYRO) dernierBouge = t;
   msg.bouge = (t - dernierBouge < 1000) ? 1 : 0;
 
-  bool bouge = (accN > SEUIL_ACC) || (gyrN > SEUIL_GYRO);
+  bool bouge = gyrN > SEUIL_GYRO;
   if (bouge) {
     debutImmobile = t;
     if (!enMouvement) {
       enMouvement = true;
-      debutMouvement = t;
-      picGyro = 0;
-      vzPas = 0;
-      dzPas = 0;
-      vzFin = 0;
-      dzFin = 0;
-      finSwing = t;
+      demarrerMouvement(t);
     }
     if (gyrN > picGyro) picGyro = gyrN;
   }
   if (enMouvement) {
+    if (gyrN < SEUIL_CREUX) creux = true;
+    if (creux && gyrN > SEUIL_REPRISE && t - debutMouvement > PERIODE_MIN_PAS_MS) {
+      compterPas(t - debutMouvement, "ENCHAINE");
+      demarrerMouvement(t);
+      picGyro = gyrN;
+    }
     vzPas += accVert * dt;
     dzPas += vzPas * dt;
     if (bouge) {
@@ -112,25 +156,13 @@ void loop() {
     } else if (t - debutImmobile > PIED_POSE_MS) {
       enMouvement = false;                           // le pied vient de se poser
       unsigned long duree = t - debutMouvement;
-      if (duree > 200 && duree < 2000 && picGyro > 100) {
-        msg.pas++;
-        float rad = msg.cap * PI / 180.0;
-        msg.x += FOULEE * cos(rad);
-        msg.y += FOULEE * sin(rad);
-
-        // Heuristique escaliers : double integration verticale sur le pas avec remise a zero (ZUPT).
-        float tSwing = (finSwing > debutMouvement) ? (finSwing - debutMouvement) / 1000.0f : 0.0f;
-        if (tSwing > 0.15f && tSwing < 2.0f) {
-          float dz = dzFin - 0.5f * vzFin * tSwing;
-          if (fabs(dz) >= SEUIL_DZ_ESCALIER) {
-            if (dz > MAX_DZ_PAS) dz = MAX_DZ_PAS;
-            if (dz < -MAX_DZ_PAS) dz = -MAX_DZ_PAS;
-            msg.z += dz;
-          }
-        }
-
-        envoyer();
-        Serial.printf("PAS %d  cap=%5.1f  x=%6.2f  y=%6.2f  z=%5.2f\n", msg.pas, msg.cap, msg.x, msg.y, msg.z);
+      // Pas de duree maximale : un mouvement long (pas enchaines) compte au moins un pas.
+      if (duree > DUREE_MIN_MS && picGyro > SEUIL_PIC_GYRO && t - dernierPas > ECART_MIN_PAS_MS) {
+        dernierPas = t;
+        compterPas(duree, "");
+      } else if (picGyro > SEUIL_PIC_GYRO) {
+        // Pour regler les seuils : mouvement franc mais non compte.
+        Serial.printf("REJET  duree=%lu ms  pic=%.0f\n", duree, picGyro);
       }
     }
   }

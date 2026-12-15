@@ -1,17 +1,26 @@
 /** Fenêtres modales : confirmation, saisie, page PDF, versions, prétraitements, temps. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_PREPROCESS,
   type PreprocessOptions,
   type RasterImage,
   type StepTiming,
 } from "@reperage/plan-engine";
-import type { Building } from "@reperage/plan-schema";
-import { previewPreprocess, reprocess, restoreVersion, stepLabel } from "../app/actions";
+import { guessLevelOrder, type Building } from "@reperage/plan-schema";
+import { floorLabel, nextFloor } from "../domain/floors";
+import {
+  addLevel,
+  newPlanFromFile,
+  previewPreprocess,
+  reprocess,
+  restoreVersion,
+  stepLabel,
+} from "../app/actions";
 import { listVersions, type VersionRow } from "../services/db";
 import { usePlanStore } from "../store/planStore";
 import { useUiStore, type Dialog } from "../store/uiStore";
-import { useRasterUrl } from "./hooks";
+import { useOnline, useRasterUrl } from "./hooks";
+import { Icon } from "./Icon";
 
 export function DialogHost() {
   const dialog = useUiStore((s) => s.dialog);
@@ -23,6 +32,108 @@ export function DialogHost() {
         <DialogBody dialog={dialog} close={close} />
       </div>
     </div>
+  );
+}
+
+/** « Ce plan est-il associé à une adresse ? » : Oui mène à la recherche, Non à la photo. */
+function NewPlanDialog({ close }: { close: () => void }) {
+  const [capture, setCapture] = useState(false);
+  const online = useOnline();
+  const camera = useRef<HTMLInputElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const onFile = (f: File | undefined) => {
+    if (!f) return;
+    close();
+    void newPlanFromFile(f);
+  };
+
+  if (!capture)
+    return (
+      <>
+        <h2>Ce plan est-il associé à une adresse ?</h2>
+        <button
+          className="btn primary block"
+          disabled={!online}
+          onClick={() => {
+            close();
+            useUiStore.getState().set({ siteFlow: "new" });
+          }}
+        >
+          <Icon name="pin" /> Oui, rechercher l'adresse
+        </button>
+        {!online && <p className="muted small">Pas de connexion : recherche indisponible.</p>}
+        <button className="btn block" onClick={() => setCapture(true)}>
+          Non, numériser directement
+        </button>
+      </>
+    );
+  return (
+    <>
+      <h2>Photographiez le plan d'évacuation</h2>
+      <button className="btn primary block" onClick={() => camera.current?.click()}>
+        <Icon name="camera" /> Prendre une photo
+      </button>
+      <button className="btn block" onClick={() => file.current?.click()}>
+        <Icon name="folder" /> Importer un fichier
+      </button>
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => onFile(e.target.files?.[0])}
+      />
+      <input
+        ref={file}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.pdf,.heic"
+        hidden
+        data-testid="new-plan-file"
+        onChange={(e) => onFile(e.target.files?.[0])}
+      />
+    </>
+  );
+}
+
+/** Nouvel étage, avec son propre plan : au-dessus ou en dessous en un toucher. */
+function AddFloorDialog({ close }: { close: () => void }) {
+  const levels = usePlanStore((s) => s.building?.levels ?? []);
+  const [other, setOther] = useState("");
+  const add = (label: string, order?: number) => {
+    close();
+    addLevel(label, order);
+  };
+  const choices = [nextFloor(levels, 1), nextFloor(levels, -1)];
+  if (!levels.some((l) => l.order === 0)) choices.push({ label: floorLabel(0), order: 0 });
+  return (
+    <>
+      <h2>Ajouter un étage</h2>
+      {choices.map((c) => (
+        <button key={c.order} className="btn block" onClick={() => add(c.label, c.order)}>
+          <Icon name="plus" /> {c.label}
+        </button>
+      ))}
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const label = other.trim();
+          if (label) add(label, guessLevelOrder(label) ?? undefined);
+        }}
+      >
+        <input
+          type="text"
+          aria-label="Autre nom d'étage"
+          placeholder="Autre (entresol, R+7…)"
+          value={other}
+          onChange={(e) => setOther(e.target.value)}
+        />
+        <button className="btn" type="submit" disabled={!other.trim()}>
+          Ajouter
+        </button>
+      </form>
+    </>
   );
 }
 
@@ -71,6 +182,10 @@ function DialogBody({ dialog, close }: { dialog: Dialog; close: () => void }) {
           </div>
         </>
       );
+    case "newPlan":
+      return <NewPlanDialog close={close} />;
+    case "addFloor":
+      return <AddFloorDialog close={close} />;
     case "versions":
       return <VersionsDialog close={close} />;
     case "preprocess":

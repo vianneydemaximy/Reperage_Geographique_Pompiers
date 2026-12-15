@@ -128,11 +128,16 @@ export type Landmarks = {
   scale: boolean;
   /** Entrée des secours placée sur ce niveau. */
   entrance: boolean;
+  /** Libellé de l'étage qui porte l'entrée, si ce n'est pas celui-ci. */
+  entranceElsewhere?: string | undefined;
 };
 
 export function landmarks(building: Building, level: Level): Landmarks {
   return {
     scale: level.scale.method !== "provisional",
     entrance: building.referenceEntrance?.levelId === level.id,
+    entranceElsewhere: building.levels.find(
+      (l) => l.id !== level.id && l.id === building.referenceEntrance?.levelId,
+    )?.label,
   };
 }

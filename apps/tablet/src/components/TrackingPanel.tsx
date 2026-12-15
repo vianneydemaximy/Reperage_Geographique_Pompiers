@@ -3,7 +3,7 @@
  * fiche de chaque binôme, victimes, journal et export de la session.
  * Aucune logique ici : tout passe par app/trackingActions.ts.
  */
-import type { Building } from "@reperage/plan-schema";
+import { levelsTopDown, type Building } from "@reperage/plan-schema";
 import {
   acknowledgeAlarm,
   addOpeningToPlan,
@@ -317,6 +317,7 @@ function TeamCard({ team: t, building, stage }: { team: Team; building: Building
     t.beaconFloor,
     TRACKING_CONFIG.useBeaconFloor,
   );
+  const level = building.levels.find((l) => l.id === levelId);
   const quality = linkQuality(t);
   const unacked = isAlarm(t.state) && st.acked[t.id] !== t.stateSince;
   const cal = st.calibrations[t.id] ?? DEFAULT_CALIBRATION;
@@ -350,6 +351,12 @@ function TeamCard({ team: t, building, stage }: { team: Team; building: Building
           {stale ? "Sans nouvelles" : STATE_LABELS_FR[t.state]}
         </span>
       </div>
+
+      {cal.awaitingHeading && (
+        <p className="trk-warn" role="status">
+          Direction à initialiser : faites quelques pas dans le sens de la flèche orange.
+        </p>
+      )}
 
       <dl className="trk-meta">
         <dt>Signal</dt>
@@ -388,9 +395,7 @@ function TeamCard({ team: t, building, stage }: { team: Team; building: Building
             <dt>Élévation</dt>
             <dd>
               {climbedOneFloor ? (
-                <strong>
-                  Montée d'1 étage{relZ !== null ? ` (+${relZ.toFixed(1)} m)` : ""}
-                </strong>
+                <strong>Montée d'1 étage{relZ !== null ? ` (+${relZ.toFixed(1)} m)` : ""}</strong>
               ) : (
                 `${relZ! >= 0 ? "+" : ""}${relZ!.toFixed(1)} m`
               )}
@@ -424,23 +429,31 @@ function TeamCard({ team: t, building, stage }: { team: Team; building: Building
             value={(st.calibrations[t.id] ?? DEFAULT_CALIBRATION).rotationDeg}
           />
         </dd>
-        <dt>Étage</dt>
-        <dd>
-          <select
-            value={levelId ?? ""}
-            onChange={(e) => setTeamLevel(t.id, e.target.value)}
-            aria-label={`Étage du binôme ${t.id}`}
-          >
-            {[...building.levels]
-              .sort((a, b) => b.order - a.order)
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-          </select>
-        </dd>
       </dl>
+
+      {building.levels.length > 1 && (
+        <div className="trk-floors" role="group" aria-label={`Étage du binôme ${t.id}`}>
+          <span className="muted">Étage</span>
+          {levelsTopDown(building).map((l) => (
+            <button
+              key={l.id}
+              className={`btn small ${l.id === levelId ? "active" : ""}`}
+              aria-pressed={l.id === levelId}
+              onClick={() => {
+                setTeamLevel(t.id, l.id);
+                focusTeam(t.id, stage);
+              }}
+            >
+              {l.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {level && level.scale.method === "provisional" && (
+        <p className="trk-warn">
+          Échelle non réglée sur cet étage : les distances y sont approximatives.
+        </p>
+      )}
 
       <div className="grid2">
         <button className="btn small" onClick={() => focusTeam(t.id, stage)}>

@@ -265,6 +265,47 @@ export const LayerSchema = z.object({
   data: z.unknown().optional(),
 });
 
+// ---------------------------------------------------------------------------
+// Lieu (facultatif) : adresse localisée et données publiques, figées à la saisie
+// pour rester consultables hors ligne (ADR 0028).
+// ---------------------------------------------------------------------------
+
+/** Point géographique WGS 84 [longitude, latitude] en degrés. */
+export const GeoPointSchema = z.tuple([z.number(), z.number()]);
+
+export const SiteFactSchema = z.object({
+  key: z.string().describe("Identifiant de l'information (ex. floors, heating)"),
+  label: z.string().describe("Libellé affiché"),
+  value: z.string(),
+  source: z.string().describe("Base d'origine, ou « Saisie manuelle »"),
+});
+
+export const SiteFootprintSchema = z.object({
+  id: z.string().describe("Identifiant BD TOPO du bâtiment"),
+  rings: z.array(z.array(GeoPointSchema).min(3)).min(1).describe("Contours extérieurs"),
+  heightMeters: z.number().optional(),
+  floors: z.number().optional().describe("Nombre d'étages selon la BD TOPO (peu fiable)"),
+  usage: z.string().optional(),
+});
+
+export const SiteImagerySchema = z.object({
+  satelliteImageId: IdSchema.optional(),
+  streetImageId: IdSchema.optional(),
+  bounds: z
+    .tuple([z.number(), z.number(), z.number(), z.number()])
+    .describe("Emprise des deux images [ouest, sud, est, nord] en degrés"),
+});
+
+export const SiteSchema = z.object({
+  banId: z.string().optional().describe("Identifiant de l'adresse (Base Adresse Nationale)"),
+  location: GeoPointSchema,
+  fetchedAt: z.string().describe("Date de récupération des données (ISO 8601)"),
+  footprints: z.array(SiteFootprintSchema).describe("Bâtiments retenus par l'utilisateur"),
+  facts: z.array(SiteFactSchema),
+  notes: z.string().optional(),
+  imagery: SiteImagerySchema.optional(),
+});
+
 export const BuildingStatusSchema = z.enum(["draft", "validated"]);
 
 export const BuildingMetadataSchema = z.object({
@@ -285,6 +326,7 @@ export const BuildingSchema = z.object({
   id: IdSchema,
   name: z.string(),
   address: z.string().optional(),
+  site: SiteSchema.optional(),
   referenceEntrance: ReferenceEntranceSchema.optional(),
   levels: z.array(LevelSchema),
   layers: z.array(LayerSchema).default([]),

@@ -11,7 +11,8 @@
  * manière) :
  *   1. Ouvrir un plan dont l'entrée de secours est placée.
  *   2. Allumer le pied à l'entrée, tourné vers l'intérieur, puis « Engager ».
- *   3. Marcher tout droit 5 m puis tourner à droite.
+ *   3. Marcher tout droit 5 m puis tourner à droite. Les premiers pas fixent la direction
+ *      de départ (`headingInitMinM`).
  *      - Le point part un peu de travers : jauge « Orientation » de la fiche du
  *        binôme (pendant l'intervention, propre à chaque pied).
  *      - Il part toujours dans le mauvais sens : ajuster `headingOffsetDeg`.
@@ -37,16 +38,21 @@ export const TRACKING_CONFIG = {
   entryWallRadiusM: 4,
   /** Correction ajoutée à la direction d'entrée (degrés, sens horaire). */
   headingOffsetDeg: 0,
+  /**
+   * Avec la passerelle, distance (m) marchée après l'engagement qui fixe la direction de
+   * départ : ces premiers pas doivent aller dans le sens de la flèche.
+   */
+  headingInitMinM: 2,
   /** true si les virages s'affichent inversés (capteur monté à l'envers). */
   mirror: false,
   /** Facteur appliqué aux distances du pied (étalonnage de la longueur de pas). */
   distanceScale: 1,
 
   // ----------------------------------------------------------- Affichage
-  /** Au-delà, un binôme est « sans nouvelles » (grisé). 3 trames LoRa manquées. */
+  /** Au-delà, un binôme est « sans nouvelles » (grisé). 6 trames LoRa manquées. */
   staleAfterMs: 6500,
   /** Durée de glissement du point entre deux positions (≈ période LoRa). */
-  smoothingMs: 1900,
+  smoothingMs: 950,
   /** Dérive estimée de la navigation à l'estime (part de la distance parcourue). */
   driftRatio: 0.05,
   /** Rayon minimal du halo d'incertitude (m). */
@@ -115,11 +121,11 @@ export const TRACKING_CONFIG = {
   /** Débit du port série de la passerelle (passerelle.ino). */
   baudRate: 115200,
   /** Longueur de pas du firmware (`FOULEE` dans pied.ino), pour le test de données. */
-  footStrideM: 1.3,
+  footStrideM: 1,
 
   // -------------------------------------------------------- Simulation
   /** Période d'émission simulée d'une ceinture (comme `PERIODE_LORA`). */
-  simPeriodMs: 2000,
+  simPeriodMs: 1000,
   /** Probabilité qu'une trame simulée soit perdue. */
   simLossRate: 0.06,
   /** Probabilité qu'une trame simulée arrive via un relais (1 saut). */

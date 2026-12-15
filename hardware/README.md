@@ -66,7 +66,7 @@ Dans le mode **📡 Suivi**, la partie « Test de récupération de données » 
 
 ## Format des messages
 
-**LoRa** (17 octets) : `magic 0xB5, type (1 = position, 2 = victime), id, seq, ttl, etat, etage, bat, x_dm, y_dm, z_dm, pas, piedOK`. Envoi toutes les 2 s, et 3 fois pour une alarme ou une victime.
+**LoRa** (17 octets) : `magic 0xB5, type (1 = position, 2 = victime), id, seq, ttl, etat, etage, bat, x_dm, y_dm, z_dm, pas, piedOK`. Envoi toutes les 1 s, et 3 fois pour une alarme ou une victime.
 
 ⚠️ Le pied, la ceinture et la passerelle doivent avoir la même version du format : téléversez les trois ensemble après un changement, sinon les messages sont ignorés sans erreur.
 
@@ -81,7 +81,7 @@ Dans le mode **📡 Suivi**, la partie « Test de récupération de données » 
 
 ## Radio
 
-LoRa 869,525 MHz (sous-bande 869,4–869,65 MHz), SF7, BW 125 kHz, 16 dBm. Environ 50 ms d'émission par message, soit une occupation d'environ 2,5 % du temps à une émission toutes les 2 s, sous la limite de 10 % de la sous-bande.
+LoRa 869,525 MHz (sous-bande 869,4–869,65 MHz), SF7, BW 125 kHz, 16 dBm. Environ 50 ms d'émission par message, soit une occupation d'environ 5 % du temps à une émission toutes les 1 s, sous la limite de 10 % de la sous-bande. Attention : chaque ceinture relaie aussi les messages des autres, soit environ 10 % avec deux ceintures (à la limite) et davantage au-delà.
 
 ## Limites actuelles
 

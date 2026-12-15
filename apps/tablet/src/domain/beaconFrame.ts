@@ -45,6 +45,8 @@ export type TeamCalibration = {
   distanceAtCalibration: number;
   /** Correction d'orientation du binôme (degrés, sens horaire) : jauge du chef. */
   rotationDeg: number;
+  /** Direction pas encore connue : les premiers pas la fixeront (voir `initHeading`). */
+  awaitingHeading?: boolean;
 };
 
 export const DEFAULT_CALIBRATION: TeamCalibration = {
@@ -235,6 +237,33 @@ export function engageAt(
     offset: [0, 0],
     distanceAtCalibration: distance,
     rotationDeg,
+  };
+}
+
+/** Correction d'orientation pour que le cap `heading` (rad, repère du pied) suive la flèche. */
+export function rotationToArrow(heading: number, mirror: boolean): number {
+  const d = normalizeAngle(mirror ? heading : -heading);
+  return Math.round((d * 180) / Math.PI);
+}
+
+/**
+ * Le zéro du cap du pied est son orientation à l'allumage, inconnue de la tablette. Les
+ * premiers pas après l'engagement sont donc pris comme « le sens de la flèche » : dès que le
+ * pied s'est éloigné de `minM`, renvoie le calage orienté ; null tant qu'il est trop près.
+ */
+export function initHeading(
+  p: Point,
+  cal: TeamCalibration,
+  mirror: boolean,
+  minM: number,
+): TeamCalibration | null {
+  const dx = p[0] - cal.origin[0];
+  const dy = p[1] - cal.origin[1];
+  if (Math.hypot(dx, dy) < minM) return null;
+  return {
+    ...cal,
+    rotationDeg: rotationToArrow(Math.atan2(dy, dx), mirror),
+    awaitingHeading: false,
   };
 }
 

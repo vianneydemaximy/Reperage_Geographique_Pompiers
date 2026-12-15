@@ -20,6 +20,8 @@ export async function capture(page: Page, name: string): Promise<void> {
  */
 export async function newPlanFromImage(page: Page, name: string, file: string): Promise<void> {
   await page.goto("/");
+  await page.getByRole("button", { name: "Nouveau plan" }).click();
+  await page.getByRole("button", { name: /Non, numériser/ }).click();
   await page.getByTestId("new-plan-file").setInputFiles(plan(file));
   await expect(page.getByText(/Premier plan affiché en/)).toBeVisible({ timeout: 60_000 });
   // Le plan porte un nom d'office : on le renomme en touchant le titre.

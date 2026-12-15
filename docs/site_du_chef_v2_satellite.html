@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi des binômes – Poste du chef</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{
+    --bg:#0B1016; --panel:#111821; --panel2:#17212C; --line:#1F2A36; --txt:#E5EAF0; --mut:#9AA8B8;
+    --ok:#2DD4BF; --pre:#F59E0B; --al:#F87171; --vic:#3B82F6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  button{font-family:inherit;cursor:pointer;color:inherit}
+  .app{display:flex;flex-direction:column;height:100vh;min-height:620px}
+  header{display:flex;align-items:center;gap:16px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .brand{display:flex;flex-direction:column;gap:2px;min-width:200px}
+  .brand b{font-size:17px;letter-spacing:.5px}
+  .brand span{font-size:12px;color:var(--mut)}
+  .brand [contenteditable]{outline:none;border-bottom:1px dashed #2E3D4D}
+  .chips{display:flex;gap:8px;flex:1;flex-wrap:wrap}
+  .chip{padding:7px 11px;border-radius:8px;background:var(--panel2);font-size:13px;border:1px solid transparent}
+  .chip b{font-size:16px;margin-right:4px}
+  .chip.al{background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.5);color:#FCA5A5}
+  .chip.pre{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45);color:#FCD34D}
+  .chip.vic{background:rgba(59,130,246,.14);border-color:rgba(96,165,250,.45);color:#BFDBFE}
+  .conn{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .status{display:flex;flex-direction:column;align-items:flex-end;font-size:13px}
+  .status small{color:var(--mut);font-size:11px}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;background:#64748B}
+  .btn{height:40px;padding:0 14px;border-radius:8px;border:1px solid #2E3D4D;background:var(--panel2);font-size:13px;font-weight:600}
+  .btn:hover{border-color:#4B5B6C}
+  .btn.on{background:#1E3A5F;border-color:#3B82F6}
+  #banners{display:flex;flex-direction:column}
+  .banner{display:flex;align-items:center;gap:14px;padding:10px 18px;background:#7F1D1D;border-bottom:1px solid #B91C1C;flex-wrap:wrap}
+  .banner.pre{background:#713F12;border-color:#B45309}
+  .banner b{font-size:15px}
+  .banner span{font-size:13px;opacity:.9;flex:1}
+  .banner button{height:34px;padding:0 12px;border-radius:6px;font-weight:700;font-size:13px}
+  .banner .see{background:#FEE2E2;color:#7F1D1D;border:0}
+  .banner .ack{background:transparent;border:1px solid #FCA5A5;color:#FEE2E2}
+  @keyframes blink{50%{opacity:.35}} .blink{animation:blink 1s step-end infinite}
+  main{flex:1;min-height:0;display:flex;gap:14px;padding:14px 18px}
+  nav{width:92px;display:flex;flex-direction:column;gap:8px}
+  nav .lbl,aside .lbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
+  .floor{height:62px;border-radius:10px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  .floor b{font-size:15px} .floor small{font-size:11px;color:var(--mut)}
+  .floor.sel{border:2px solid var(--txt);background:#1E2A37}
+  .floor.alarm{border-color:var(--al)}
+  section.map{flex:999 1 500px;min-width:0;display:flex;flex-direction:column;background:#0F161E;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:420px}
+  .maphead{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .maphead b{font-size:16px} .maphead span{font-size:12px;color:var(--mut)}
+  #map{flex:1;min-height:0;width:100%;display:block}
+  .legend{display:flex;gap:16px;padding:9px 14px;border-top:1px solid var(--line);font-size:12px;color:#B4C0CC;flex-wrap:wrap}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+  aside{flex:1 1 320px;max-width:360px;display:flex;flex-direction:column;gap:10px;min-height:0;max-height:100%;overflow-y:auto}
+  #teams{display:flex;flex-direction:column;gap:8px}
+  .card{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);text-align:left;width:100%}
+  .card.sel{border:2px solid var(--txt);background:#1E2A37}
+  .row{display:flex;align-items:center;gap:10px}
+  .badge-id{width:32px;height:32px;border-radius:50%;color:#0B1016;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .card .name{font-weight:600;font-size:14px} .card .sub{font-size:12px;color:var(--mut)}
+  .state{font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;margin-left:auto;white-space:nowrap}
+  .meta{display:flex;gap:12px;font-size:12px;color:#B4C0CC;padding-left:42px;flex-wrap:wrap}
+  .meta .warn{color:#FCA5A5}
+  #log{flex:1;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:6px;font-size:12px}
+  #log div{display:flex;gap:10px} #log time{color:var(--mut);width:58px;flex-shrink:0;font-variant-numeric:tabular-nums}
+  @keyframes pulse{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(2.6)}}
+  .pulse{animation:pulse 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+  .inter{display:flex;align-items:center;gap:10px;padding:8px 18px;background:#0E1A26;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:13px}
+  .inter b{color:#93C5FD}
+  .inter input{flex:1 1 280px;height:36px;padding:0 10px;border-radius:8px;border:1px solid #2E3D4D;background:var(--panel2);color:var(--txt);font:inherit;font-size:14px}
+  .inter small{color:var(--mut)}
+  .tabs{display:flex;gap:4px}
+  .tab{height:30px;padding:0 10px;border-radius:6px;border:1px solid #2E3D4D;background:var(--panel2);font-size:12px;font-weight:600}
+  .tab.on{background:#1E3A5F;border-color:#3B82F6}
+  .views{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:8px}
+  .views #map{width:100%;height:100%;min-height:340px}
+  #sat{width:100%;height:100%;min-height:340px;border-radius:8px;background:#0B1016}
+  @media (max-width:1100px){.views{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(340px,1fr)}}
+  .fiche{font-size:12px;color:#B4C0CC;gap:4px}
+  .fiche h3{margin:0;font-size:14px;color:var(--txt)}
+  .fiche dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:4px 0}
+  .fiche dt{color:var(--mut)} .fiche dd{margin:0;color:var(--txt)}
+  .fiche .demo{font-size:11px;color:#FCD34D}
+  .ent{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .ent button{height:30px;padding:0 8px;border-radius:6px;border:1px solid #2E3D4D;background:var(--panel2);font-size:12px}
+  .ent button.on{border-color:#F59E0B;background:rgba(245,158,11,.15)}
+  .leaflet-container{background:#0B1016;font-family:inherit}
+  .eico{background:none;border:0}
+  .vide-et{font-size:13px;color:var(--mut);padding:8px 4px;line-height:1.5}
+  .ed{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:5000;display:flex;align-items:center;justify-content:center;padding:12px}
+  .ed[hidden]{display:none}
+  .edbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;max-width:96vw;display:flex;flex-direction:column;gap:10px}
+  .edhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap} .edhead span{color:#93C5FD;font-size:14px}
+  .edzone{position:relative;align-self:center} #edCan{display:block;max-width:92vw;max-height:68vh}
+  #edSvg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  .edfoot{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .edaide{color:var(--mut);font-size:12px;flex:1}
+  .edfoot select{height:40px;border-radius:8px;border:1px solid #2E3D4D;background:var(--panel2);color:var(--txt);font-size:15px;padding:0 8px;margin-left:6px}
+  @media (max-width:900px){.app{height:auto}main{flex-wrap:wrap}section.map{flex-basis:100%}nav{width:100%;flex-direction:row;flex-wrap:wrap}.floor{flex:1;min-width:70px}aside{max-width:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <b>SUIVI DES BINÔMES</b>
+      <span><span id="adresse">Adresse de l'intervention</span> · depuis <b id="chrono" style="font-size:12px">00:00</b></span>
+    </div>
+    <div class="chips">
+      <div class="chip"><b id="cTeams">0</b>binômes engagés</div>
+      <div class="chip al"><b id="cAl">0</b>alarme / détresse</div>
+      <div class="chip pre"><b id="cPre">0</b>pré-alarme</div>
+      <div class="chip vic"><b id="cVic">0</b>victime(s) signalée(s)</div>
+    </div>
+    <div class="conn">
+      <div class="status"><div><span class="dot" id="connDot"></span><span id="connTxt">Mode simulation</span></div><small id="connSub">Données fictives · 869,525 MHz</small></div>
+      <button class="btn" id="btnSerial" title="Brancher la DFR1195 passerelle en USB, puis cliquer. Chrome ou Edge sur ordinateur.">Connecter la passerelle</button>
+      <button class="btn on" id="btnSim">Simulation : ON</button>
+      <button class="btn" id="btnSound" aria-pressed="false">Son : OFF</button>
+    </div>
+  </header>
+  <form class="inter" id="interForm">
+    <b>Appel reçu <span id="hAppel"></span></b><small>Adresse transmise par l'opérateur :</small>
+    <input id="adrInput" value="2-10 rue Sextius Michel, 75015 Paris" aria-label="Adresse de l'intervention">
+    <button class="btn" type="submit">Localiser</button>
+    <small id="geoStat">—</small>
+  </form>
+  <div id="banners"></div>
+  <main>
+    <nav id="floors" aria-label="Étages"></nav>
+    <section class="map">
+      <div class="maphead"><b id="floorTitle">1er étage</b><span id="mapSub">À gauche : plan des trajets · À droite : vue satellite IGN</span><label class="tab" for="planFile" style="display:inline-flex;align-items:center;cursor:pointer">Importer un plan</label><input type="file" id="planFile" accept="image/*,.json,application/json" hidden><span class="ent" id="planCtl"></span><span style="margin-left:auto" id="lastUpd">—</span></div>
+      <div class="views">
+        <svg id="map" role="img" aria-label="Plan de l'étage avec la position des binômes"></svg>
+        <div id="sat"></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--ok)"></i>En mouvement</span>
+        <span><i style="background:var(--pre)"></i>Pré-alarme (immobile 20 s)</span>
+        <span><i style="background:var(--al)"></i>Alarme / détresse</span>
+        <span><i style="background:var(--vic);border-radius:3px"></i>Victime signalée</span>
+        <span><i style="background:rgba(148,163,184,.35);width:18px;border-radius:3px"></i>Zone parcourue</span>
+      </div>
+    </section>
+    <aside>
+      <div class="lbl">Lieu d'intervention</div>
+      <div class="card fiche" id="fiche"></div>
+      <div class="lbl">Binômes engagés</div>
+      <div id="teams"></div>
+      <div class="lbl">Journal</div>
+      <div id="log"></div>
+    </aside>
+  </main>
+</div>
+
+<div id="ed" class="ed" hidden>
+  <div class="edbox" role="dialog" aria-label="Validation du plan importé">
+    <div class="edhead"><b id="edTitre">Plan importé</b><span id="edInfo"></span><button class="btn" id="edFermer" style="margin-left:auto">Annuler</button></div>
+    <div class="edzone"><canvas id="edCan"></canvas><svg id="edSvg"></svg></div>
+    <div class="edfoot"><label>Étage <select id="edEtage"></select></label>
+      <span class="edaide">Découpe proposée en orange : si besoin, glissez les 4 coins sur les angles du plan</span>
+      <button class="btn" id="edPasser">Passer</button><button class="btn on" id="edOk">Valider</button></div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+// ================== MODELE ==================
+const FLOORS = [];   // au départ aucun étage : ils sont créés par les plans importés (et par les binômes réels)
+const ST = {
+  NORMAL:   {label:'En mouvement', color:'#2DD4BF', fg:'#99F6E4', bg:'rgba(45,212,191,.12)'},
+  PREALARME:{label:'Pré-alarme',   color:'#F59E0B', fg:'#FCD34D', bg:'rgba(245,158,11,.14)'},
+  ALARME:   {label:'Alarme',       color:'#F87171', fg:'#FECACA', bg:'rgba(248,113,113,.18)'},
+  DETRESSE: {label:'Détresse',     color:'#F87171', fg:'#FECACA', bg:'rgba(248,113,113,.18)'}
+};
+const TRAILS = ['#60A5FA','#C084FC','#F472B6','#FACC15','#34D399','#FB923C'];
+let teams = {};          // id -> {id,name,role,x,y,etage,etat,bat,rssi,pas,last,trail:[{x,y,etage}],immobileDepuis}
+let victims = [];        // {x,y,etage,by,t}
+let selFloor = null, selTeam = null, acked = {};
+let t0 = Date.now(), lastMsg = 0, sound = false, simOn = true, serialOn = false;
+
+function teamGet(id){
+  if(!teams[id]){
+    const k = Object.keys(teams).length;
+    teams[id] = {id, name:'Binôme '+id.replace(/\D/g,''), role:'', x:0,y:0,etage:0, etat:'NORMAL', bat:100, rssi:0, pas:0, last:Date.now(), trail:[], color:TRAILS[k%TRAILS.length]};
+    log(id+' · connecté au réseau', '#B4C0CC');
+  }
+  return teams[id];
+}
+
+// Message reçu (de la simulation ou de la passerelle)
+function onMessage(m){
+  if(!m || !m.id) return;
+  m.id = String(m.id).replace(/[^A-Za-z0-9_-]/g,'').slice(0,8); if(!m.id) return;   // données reçues = texte, jamais du code
+  if(m.etat && !ST[m.etat]) delete m.etat;
+  const t = teamGet(m.id);
+  lastMsg = Date.now();
+  if(m.type === 'VICTIME'){
+    victims.push({x:+m.y, y:+m.x, etage:+m.etage, by:m.id, t:hhmm()});
+    log(m.id+' · Victime signalée · '+floorName(+m.etage), '#BFDBFE');
+    beep(2);
+    return;
+  }
+  if(m.role) t.role = m.role;
+  const prevEtat = t.etat, prevEtage = t.etage;
+  if(m.x!==undefined){ t.x=+m.y; t.y=+m.x; }   // pied : x = avant, y = droite  ->  plan : x = droite, y = avant (vers le haut)
+  if(m.etage!==undefined){ t.etage=+m.etage; if(serialOn) ajouterEtage(t.etage); }   // un binôme réel sur un étage inconnu crée l'étage
+  if(m.etat) t.etat = m.etat;
+  if(m.bat!==undefined) t.bat=+m.bat;
+  if(m.rssi!==undefined) t.rssi=+m.rssi;
+  if(m.pas!==undefined) t.pas=+m.pas;
+  t.last = Date.now();
+  const lp = t.trail[t.trail.length-1];
+  if(!lp || lp.etage!==t.etage || Math.hypot(lp.x-t.x, lp.y-t.y) > 0.3) t.trail.push({x:t.x,y:t.y,etage:t.etage});
+  if(prevEtage!==t.etage && t.trail.length>1) log(t.id+' · Passage au '+floorName(t.etage), '#B4C0CC');
+  if(prevEtat!==t.etat){
+    if(t.etat==='PREALARME'){ log(t.id+' · Pré-alarme : immobile 20 s · '+floorName(t.etage), '#FCD34D'); beep(1); }
+    else if(t.etat==='ALARME'){ log(t.id+' · ALARME immobilité · '+floorName(t.etage), '#FCA5A5'); acked[t.id]=false; beep(4); }
+    else if(t.etat==='DETRESSE'){ log(t.id+' · DÉTRESSE (bouton) · '+floorName(t.etage), '#FCA5A5'); acked[t.id]=false; beep(4); }
+    else if(t.etat==='NORMAL') log(t.id+' · Retour à la normale', '#99F6E4');
+  }
+}
+
+// ================== AFFICHAGE ==================
+const $ = id => document.getElementById(id);
+const hhmm = () => new Date().toLocaleTimeString('fr-FR');
+function nomEtage(n, nom){ if(nom) return nom; if(n===0) return 'Rez-de-chaussée'; if(n>0) return n===1 ? '1er étage' : n+'e étage'; return (n===-1 ? '1er' : (-n)+'e')+' sous-sol'; }
+function courtEtage(n, nom){ if(nom==='Rez-de-jardin') return 'R-jardin'; if(n===0) return 'RDC'; if(n>0) return n===1 ? '1er' : n+'e'; return 'S-sol '+(-n); }
+const floorName = n => n===null || n===undefined || isNaN(n) ? 'Aucun étage' : (FLOORS.find(f=>f.n===n)||{name:nomEtage(n)}).name;
+function ajouterEtage(n, nom){
+  const f = FLOORS.find(f=>f.n===n);
+  if(f){ if(nom){ f.name = nomEtage(n, nom); f.label = courtEtage(n, nom); } return; }
+  FLOORS.push({n, label:courtEtage(n, nom), name:nomEtage(n, nom)}); FLOORS.sort((a,b)=>b.n-a.n);
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function log(txt, color){
+  const d = document.createElement('div');
+  d.innerHTML = '<time>'+hhmm()+'</time><span style="color:'+color+'">'+esc(txt)+'</span>';
+  $('log').prepend(d);
+  while($('log').children.length>60) $('log').lastChild.remove();
+}
+
+function render(){
+  const list = Object.values(teams);
+  const alerts = list.filter(t=>t.etat==='ALARME'||t.etat==='DETRESSE');
+  $('cTeams').textContent = list.length;
+  $('cAl').textContent = alerts.length;
+  $('cPre').textContent = list.filter(t=>t.etat==='PREALARME').length;
+  $('cVic').textContent = victims.length;
+  const s = Math.floor((Date.now()-t0)/1000);
+  $('chrono').textContent = String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  $('lastUpd').textContent = lastMsg ? 'Dernier message il y a '+Math.round((Date.now()-lastMsg)/1000)+' s' : 'En attente de messages';
+
+  // bandeaux
+  $('banners').innerHTML = alerts.filter(t=>!acked[t.id]).map(t =>
+    '<div class="banner"><b class="blink">⚠ '+(t.etat==='DETRESSE'?'DÉTRESSE':'ALARME')+' · '+esc(t.name)+' · '+floorName(t.etage)+'</b>'+
+    '<span>'+(t.etat==='DETRESSE'?'Bouton détresse appuyé':'Immobile depuis plus de 30 s')+' · dernière position affichée sur le plan</span>'+
+    '<button class="see" data-see="'+t.id+'">Voir sur le plan</button><button class="ack" data-ack="'+t.id+'">Acquitter</button></div>').join('');
+
+  // étages
+  $('floors').innerHTML = '<div class="lbl">Étages</div>' + (FLOORS.length ? '' : '<div class="vide-et">Aucun étage.<br>Importez la photo d’un plan d’évacuation : l’étage est créé automatiquement.</div>') + FLOORS.map(f=>{
+    const here = list.filter(t=>t.etage===f.n);
+    const al = here.some(t=>t.etat!=='NORMAL');
+    return '<button class="floor'+(f.n===selFloor?' sel':'')+(al?' alarm':'')+'" data-floor="'+f.n+'"><b>'+f.label+'</b><small>'+(here.length? here.length+' binôme'+(here.length>1?'s':''):'vide')+'</small></button>';
+  }).join('');
+  $('floorTitle').textContent = selFloor===null ? 'Aucun plan importé' : floorName(selFloor);
+
+  // cartes binômes
+  $('teams').innerHTML = list.map(t=>{
+    const st = ST[t.etat]||ST.NORMAL, age = Math.round((Date.now()-t.last)/1000);
+    return '<button class="card'+(t.id===selTeam?' sel':'')+'" data-team="'+t.id+'" style="'+(t.etat!=='NORMAL'&&t.id!==selTeam?'border-color:'+st.color:'')+'">'+
+      '<div class="row"><span class="badge-id" style="background:'+st.color+'">'+t.id+'</span>'+
+      '<div><div class="name">'+esc(t.name)+(t.role?' · '+esc(t.role):'')+'</div><div class="sub">'+floorName(t.etage)+' · '+t.pas+' pas</div></div>'+
+      '<span class="state" style="color:'+st.fg+';background:'+st.bg+'">'+st.label+'</span></div>'+
+      '<div class="meta"><span class="'+(t.bat<20?'warn':'')+'">Batterie '+t.bat+' %</span><span>Signal '+t.rssi+' dBm</span><span class="'+(age>10?'warn':'')+'">Reçu il y a '+age+' s</span></div></button>';
+  }).join('') || '<div class="sub" style="color:var(--mut);font-size:13px">Aucun binôme connecté</div>';
+
+  if(selFloor!==ctlFloor){ ctlFloor=selFloor; majPlanCtl(); renderFiche(); lastSat=0; }
+  drawMap(list);
+  if(Date.now()-lastSat>1000) drawSat(list);
+}
+
+function drawMap(list){
+  // cadrage sur tous les points connus (tous étages) pour garder la même échelle
+  const pts = [];
+  list.forEach(t=>t.trail.forEach(p=>pts.push(p)));
+  victims.forEach(v=>pts.push(v));
+  const pl = plans[selFloor];
+  if(pl){ const b = planBox(pl); pts.push({x:b.x0,y:b.y0},{x:b.x1,y:b.y1}); }
+  let minx=-5,maxx=35,miny=-5,maxy=20;
+  if(pts.length){
+    minx=Math.min(...pts.map(p=>p.x))-6; maxx=Math.max(...pts.map(p=>p.x))+6;
+    miny=Math.min(...pts.map(p=>p.y))-6; maxy=Math.max(...pts.map(p=>p.y))+6;
+    if(maxx-minx<30){const c=(maxx+minx)/2;minx=c-15;maxx=c+15;}
+    if(maxy-miny<20){const c=(maxy+miny)/2;miny=c-10;maxy=c+10;}
+  }
+  const W=maxx-minx, H=maxy-miny, k=Math.max(W,H)/60;   // k = taille de base des symboles
+  const svg = $('map');
+  if(dragPlan && svg.dataset.vb){ [minx,maxy] = svg.dataset.vb.split(' ').map(Number); }   // cadrage figé pendant qu'on déplace le plan
+  svg.dataset.vb = minx+' '+maxy;
+  svg.setAttribute('viewBox', minx+' '+(-maxy)+' '+W+' '+H);
+  const P = p => p.x.toFixed(2)+','+(-p.y).toFixed(2);
+  let h = '<defs><pattern id="g1" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#141D27" stroke-width="0.04"/></pattern>'+
+          '<pattern id="g5" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0H0V5" fill="none" stroke="#1C2733" stroke-width="0.08"/></pattern></defs>';
+  h += '<rect x="'+minx+'" y="'+(-maxy)+'" width="'+W+'" height="'+H+'" fill="url(#g1)"/><rect x="'+minx+'" y="'+(-maxy)+'" width="'+W+'" height="'+H+'" fill="url(#g5)"/>';
+  if(pl && pl.type==='vec') h += svgPlanVec(pl);
+  else if(pl){ const ph=pl.w*pl.ratio, cx=pl.x+pl.w/2, cy=-pl.y+ph/2;
+    h += '<image data-plan="1" href="'+pl.src+'" x="'+pl.x+'" y="'+(-pl.y)+'" width="'+pl.w+'" height="'+ph+'" preserveAspectRatio="none" opacity="'+pl.op+'" transform="rotate('+pl.rot+' '+cx+' '+cy+')" style="cursor:move"/>'; }
+  const here = list.filter(t=>t.etage===selFloor);
+  // segments de trajet de cet étage
+  const segs = t => { const out=[]; let cur=[]; t.trail.forEach(p=>{ if(p.etage===selFloor) cur.push(p); else if(cur.length){out.push(cur);cur=[];} }); if(cur.length) out.push(cur); return out; };
+  list.forEach(t=>segs(t).forEach(s=>{ if(s.length>1) h+='<polyline points="'+s.map(P).join(' ')+'" fill="none" stroke="rgba(148,163,184,.16)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>'; }));
+  list.forEach(t=>segs(t).forEach(s=>{ if(s.length>1) h+='<polyline points="'+s.map(P).join(' ')+'" fill="none" stroke="'+t.color+'" stroke-width="'+(0.18*k*2.2).toFixed(2)+'" stroke-dasharray="'+(0.8*k)+' '+(0.6*k)+'" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>'; }));
+  // entrée
+  h += '<g><rect x="-1.2" y="-1.2" width="2.4" height="2.4" rx=".3" fill="#17212C" stroke="#4B5B6C" stroke-width=".1"/><text x="1.8" y=".4" font-size="'+(1.1*k)+'" fill="#9AA8B8">Entrée / escalier</text></g>';
+  // binômes
+  here.forEach(t=>{
+    const st=ST[t.etat]||ST.NORMAL, r=1.1*k, cx=t.x, cy=-t.y;
+    if(t.etat!=='NORMAL') h += '<circle class="pulse" cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+st.color+'" stroke-width="'+(0.2*k)+'"/>';
+    if(t.id===selTeam) h += '<circle cx="'+cx+'" cy="'+cy+'" r="'+(r*1.5)+'" fill="none" stroke="#fff" stroke-width="'+(0.12*k)+'"/>';
+    h += '<g data-team="'+t.id+'" style="cursor:pointer"><circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="'+st.color+'" stroke="#0B1016" stroke-width="'+(0.2*k)+'"/>'+
+         '<text x="'+cx+'" y="'+(cy+r*0.35)+'" font-size="'+(r*0.9)+'" font-weight="700" fill="#0B1016" text-anchor="middle">'+t.id+'</text>';
+    if(t.etat!=='NORMAL') h += '<text x="'+cx+'" y="'+(cy-r*1.7)+'" font-size="'+(0.95*k)+'" font-weight="700" fill="'+st.fg+'" text-anchor="middle">'+st.label.toUpperCase()+'</text>';
+    h += '</g>';
+  });
+  // victimes
+  victims.filter(v=>v.etage===selFloor).forEach(v0=>{
+    const s=1.6*k, v={...v0, x:v0.x+2.2*k, y:v0.y+1.2*k};   // décalée pour rester visible à côté du binôme
+    h += '<g><rect x="'+(v.x-s/2)+'" y="'+(-v.y-s/2)+'" width="'+s+'" height="'+s+'" rx="'+(s/5)+'" fill="#1D4ED8" stroke="#BFDBFE" stroke-width="'+(0.12*k)+'"/>'+
+         '<text x="'+v.x+'" y="'+(-v.y+s*0.3)+'" font-size="'+(s*0.8)+'" font-weight="700" fill="#fff" text-anchor="middle">V</text>'+
+         '<text x="'+v.x+'" y="'+(-v.y+s*1.3)+'" font-size="'+(0.9*k)+'" fill="#BFDBFE" text-anchor="middle">par '+v.by+' · '+v.t.slice(0,5)+'</text></g>';
+  });
+  // échelle 5 m
+  const sx=maxx-8, sy=-miny-1.5;
+  h += '<line x1="'+sx+'" y1="'+sy+'" x2="'+(sx+5)+'" y2="'+sy+'" stroke="#9AA8B8" stroke-width="'+(0.12*k)+'"/><text x="'+(sx+2.5)+'" y="'+(sy-0.6)+'" font-size="'+(0.9*k)+'" fill="#9AA8B8" text-anchor="middle">5 m</text>';
+  if(!here.length) h += '<text x="'+(minx+W/2)+'" y="'+(-maxy+H/2)+'" font-size="'+(1.4*k)+'" fill="#6B7A8C" text-anchor="middle">Aucun binôme à cet étage</text>';
+  svg.innerHTML = h;
+}
+
+// clics
+document.addEventListener('click', e=>{
+  const f = e.target.closest('[data-floor]'); if(f){ selFloor=+f.dataset.floor; majPlanCtl(); render(); return; }
+  const tm = e.target.closest('[data-team]'); if(tm){ selTeam=tm.dataset.team; selFloor=teams[selTeam].etage; render(); return; }
+  const see = e.target.closest('[data-see]'); if(see){ selTeam=see.dataset.see; selFloor=teams[selTeam].etage; render(); return; }
+  const ack = e.target.closest('[data-ack]'); if(ack){ acked[ack.dataset.ack]=true; log(ack.dataset.ack+' · Alarme acquittée par le chef', '#B4C0CC'); render(); return; }
+  const pb = e.target.closest('[data-pl]'); if(pb){ reglerPlan(pb.dataset.pl); return; }
+  const vw = e.target.closest('[data-view]'); if(vw){ setView(vw.dataset.view); return; }
+  const en = e.target.closest('[data-entree]'); if(en){ choisirEntree(+en.dataset.entree); return; }
+  const ro = e.target.closest('[data-rot]'); if(ro){ const E=INTER.entrees[INTER.active]; if(E){ E.cap=(E.cap+ +ro.dataset.rot+360)%360; majEntrees(); renderFiche(); lastSat=0; render(); } return; }
+  const ad = e.target.closest('[data-addent]'); if(ad){ ajoutMode=true; setView('sat'); $('geoStat').textContent='Cliquez sur la carte à l’endroit de la nouvelle entrée'; return; }
+});
+
+// son
+let ac=null;
+function beep(n){
+  if(!sound) return;
+  ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+  for(let i=0;i<n;i++){ const o=ac.createOscillator(), g=ac.createGain(); o.frequency.value=n>2?1300:900; o.connect(g); g.connect(ac.destination);
+    const t=ac.currentTime+i*0.25; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.3,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.18); o.start(t); o.stop(t+0.2); }
+}
+$('btnSound').onclick = ()=>{ sound=!sound; $('btnSound').textContent='Son : '+(sound?'ON':'OFF'); $('btnSound').classList.toggle('on',sound); $('btnSound').setAttribute('aria-pressed',sound); if(sound) beep(1); };
+
+// ================== LIEU D'INTERVENTION + VUE SATELLITE ==================
+// Chaîne réelle : appel -> l'opérateur saisit l'adresse -> envoyée ici -> géocodage (API Géoplateforme IGN / BAN)
+// -> image satellite (BD ORTHO IGN) + emprise et hauteur du bâtiment (BD TOPO IGN) + fiche établissement.
+// Les positions des binômes (x avant, y droite, en m depuis l'allumage du pied) sont posées depuis l'entrée choisie.
+const INTER = {
+  adresse:'2-10 rue Sextius Michel, 75015 Paris',
+  nom:'ECE – Campus Eiffel',
+  lat:48.8505, lon:2.2862,               // position de repli si le géocodage ne répond pas
+  fiche:[['Établissement','ECE – école d’ingénieurs'],['Catégorie','ERP type R – enseignement (à vérifier)'],
+         ['Occupation','Étudiants et personnel, en journée'],['Points sensibles','Laboratoires électronique (batteries lithium), salles informatiques'],
+         ['Urgence','18 ou 112 (incendie) · 15 ou 112 (malaise)'],['Point de rassemblement','À l’angle des rues Sextius Michel et Emeriau']],
+  demo:true,
+  entrees:[{nom:'Entrée principale', de:0, dn:0, cap:0}, {nom:'Entrée secondaire', de:25, dn:-15, cap:270}],
+  active:0, bat:null
+};
+let view='both', lastSat=0, carte=null, couches={}, ajoutMode=false;
+
+function setView(v){
+  // plan et satellite sont affichés ensemble : on s'assure juste que la carte est prête
+  initCarte(); if(carte){ carte.invalidateSize(); lastSat=0; render(); }
+}
+
+function initCarte(){
+  if(carte || !window.L) { if(!window.L) $('geoStat').textContent='Carte indisponible : pas de connexion internet'; return; }
+  carte = L.map('sat', {zoomControl:true}).setView([INTER.lat, INTER.lon], 19);
+  const wmts = (layer, fmt) => 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER='+layer+'&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT='+fmt;
+  const ortho = L.tileLayer(wmts('ORTHOIMAGERY.ORTHOPHOTOS','image/jpeg'), {maxNativeZoom:19, maxZoom:21, attribution:'© IGN – BD ORTHO'});
+  const plan  = L.tileLayer(wmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2','image/png'), {maxNativeZoom:19, maxZoom:21, attribution:'© IGN – Plan IGN'});
+  const esri  = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxNativeZoom:19, maxZoom:21, attribution:'© Esri World Imagery'});
+  ortho.addTo(carte);
+  // si les images IGN ne chargent pas : bascule sur Esri, puis message si rien ne charge
+  let errIGN=0, errEsri=0, okTuile=false;
+  [ortho,plan,esri].forEach(l=>l.on('tileload', ()=>{ okTuile=true; }));
+  ortho.on('tileerror', ()=>{ if(++errIGN===4 && !okTuile){ carte.removeLayer(ortho); esri.addTo(carte); log('Images IGN indisponibles – bascule sur Esri', '#FCD34D'); } });
+  esri.on('tileerror', ()=>{ if(++errEsri===4 && !okTuile){ $('geoStat').textContent='Images satellite bloquées : télécharger le fichier et l’ouvrir dans Chrome'; log('Images satellite bloquées ici : ouvrez le fichier directement dans Chrome, avec internet', '#FCA5A5'); } });
+  L.control.layers({'Satellite IGN':ortho, 'Plan IGN':plan, 'Satellite Esri (hors France)':esri}).addTo(carte);
+  couches.bat = L.layerGroup().addTo(carte); couches.ent = L.layerGroup().addTo(carte); couches.eq = L.layerGroup().addTo(carte);
+  carte.on('click', e=>{
+    if(!ajoutMode) return;
+    ajoutMode=false;
+    const d = enMetres(e.latlng.lat, e.latlng.lng);
+    INTER.entrees.push({nom:'Entrée '+(INTER.entrees.length+1), de:d.e, dn:d.n, cap:0});
+    INTER.active = INTER.entrees.length-1;
+    log('Entrée ajoutée par le chef – orientez la flèche vers l’intérieur', '#FCD34D');
+    $('geoStat').textContent='Entrée ajoutée'; majEntrees(); renderFiche(); lastSat=0; render();
+  });
+  majEntrees(); dessinerBat();
+}
+
+// conversions mètres <-> lat/lon autour du point de l'adresse
+const M = 111320;
+const enLL = (e, n) => [INTER.lat + n/M, INTER.lon + e/(M*Math.cos(INTER.lat*Math.PI/180))];
+const enMetres = (lat, lon) => ({e:(lon-INTER.lon)*M*Math.cos(INTER.lat*Math.PI/180), n:(lat-INTER.lat)*M});
+// position d'un binôme : cap 0 du pied = direction de l'entrée (cap en degrés, sens horaire depuis le nord)
+function posLL(x, y){
+  const E = INTER.entrees[INTER.active] || {de:0,dn:0,cap:0}, th = E.cap*Math.PI/180;
+  const e = E.de + x*Math.sin(th) + y*Math.cos(th);
+  const n = E.dn + x*Math.cos(th) - y*Math.sin(th);
+  return enLL(e, n);
+}
+
+function iconeEntree(E, on){
+  const c = on ? '#F59E0B' : '#E5EAF0';
+  return L.divIcon({className:'eico', iconSize:[34,34], iconAnchor:[17,17],
+    html:'<svg width="34" height="34" viewBox="-17 -17 34 34" style="transform:rotate('+E.cap+'deg)"><circle r="15" fill="#0B1016" stroke="'+c+'" stroke-width="2"/><path d="M0 -11 L7 4 L0 0 L-7 4 Z" fill="'+c+'"/></svg>'});
+}
+function majEntrees(){
+  if(!carte) return;
+  couches.ent.clearLayers();
+  INTER.entrees.forEach((E,i)=>{
+    const mk = L.marker(enLL(E.de,E.dn), {icon:iconeEntree(E, i===INTER.active), draggable:true, title:E.nom});
+    mk.bindTooltip(E.nom+(i===INTER.active?' – équipes engagées ici':''), {direction:'top', offset:[0,-16]});
+    mk.on('click', ()=>choisirEntree(i));
+    mk.on('dragend', ev=>{ const p=ev.target.getLatLng(), d=enMetres(p.lat,p.lng); E.de=d.e; E.dn=d.n; lastSat=0; render(); });
+    couches.ent.addLayer(mk);
+  });
+}
+function choisirEntree(i){
+  INTER.active=i; log('Binômes engagés par : '+INTER.entrees[i].nom, '#B4C0CC');
+  majEntrees(); renderFiche(); lastSat=0; render();
+}
+
+function drawSat(list){
+  if(!carte) return;
+  lastSat = Date.now();
+  couches.eq.clearLayers();
+  list.forEach(t=>{
+    const st = ST[t.etat]||ST.NORMAL;
+    if(t.trail.length>1) couches.eq.addLayer(L.polyline(t.trail.map(p=>posLL(p.y,p.x)), {color:t.color, weight:3, dashArray:'6 5', opacity:.9}));
+    const m = L.circleMarker(posLL(t.y,t.x), {radius:t.id===selTeam?11:9, color:'#0B1016', weight:2, fillColor:st.color, fillOpacity:1});
+    m.bindTooltip(t.id+' · '+floorName(t.etage)+(t.etat!=='NORMAL'?' · '+st.label.toUpperCase():''), {permanent:true, direction:'right', offset:[10,0]});
+    m.on('click', ()=>{ selTeam=t.id; selFloor=t.etage; render(); });
+    couches.eq.addLayer(m);
+  });
+  victims.forEach(v=>{
+    const ic = L.divIcon({className:'eico', iconSize:[22,22], iconAnchor:[11,11], html:'<div style="width:22px;height:22px;border-radius:5px;background:#1D4ED8;border:2px solid #BFDBFE;color:#fff;font:700 12px/18px sans-serif;text-align:center">V</div>'});
+    couches.eq.addLayer(L.marker(posLL(v.y,v.x), {icon:ic}).bindTooltip('Victime · '+floorName(v.etage)+' · par '+v.by));
+  });
+}
+
+function renderFiche(){
+  const E = INTER.entrees[INTER.active];
+  let h = '<h3>'+esc(INTER.nom)+'</h3><div>'+esc(INTER.adresse)+'</div>';
+  if(INTER.fiche.length) h += '<dl>'+INTER.fiche.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join('')+'</dl>';
+  if(INTER.demo) h += '<div class="demo">Fiche de démonstration. En réel : plan d’établissement répertorié (ETARE) des pompiers.</div>';
+  const b = INTER.bat;
+  h += '<div style="margin-top:6px"><b style="color:var(--txt)">Bâtiment (IGN BD TOPO, en direct)</b></div>';
+  h += b===null ? '<div>Recherche en cours…</div>' : b===false ? '<div>Non disponible (hors connexion ou bâtiment non trouvé)</div>' :
+       '<dl><dt>Hauteur</dt><dd>'+esc(b.hauteur!=null? b.hauteur+' m':'inconnue')+'</dd><dt>Étages</dt><dd>'+esc(b.etages!=null? b.etages:'inconnu')+'</dd><dt>Usage</dt><dd>'+esc(b.usage||'inconnu')+'</dd>'+(b.murs?'<dt>Murs</dt><dd>'+esc(b.murs)+'</dd>':'')+'</dl>';
+  const pv = (typeof plans!=='undefined') && plans[selFloor] && plans[selFloor].type==='vec' ? plans[selFloor].d : null;
+  if(pv){
+    const n = t => (pv.equip||[]).filter(e=>e[0]===t).length, sal = pv.salles||[];
+    const noms = t => sal.filter(x=>x[1]===t).map(x=>x[0]).join(', ');
+    h += '<div style="margin-top:6px"><b style="color:var(--txt)">Plan du '+esc(floorName(selFloor))+'</b></div><dl>'+
+      '<dt>Escaliers</dt><dd>'+esc(noms('esc')||'aucun')+'</dd><dt>Ascenseur</dt><dd>'+(sal.some(x=>x[1]==='asc')?'oui (ne pas utiliser)':'non')+'</dd>'+
+      '<dt>Extincteurs</dt><dd>'+n('ext')+'</dd><dt>Baies accessibles</dt><dd>'+n('baie')+' (accès échelle)</dd>'+
+      '<dt>Locaux électriques</dt><dd>'+n('elec')+'</dd><dt>Pièces</dt><dd>'+sal.filter(x=>x[1]==='salle').length+'</dd>'+
+      (pv.rassemblement?'<dt>Rassemblement</dt><dd>'+esc(pv.rassemblement)+'</dd>':'')+'</dl>'+
+      (pv.source?'<div style="font-size:11px;color:var(--mut)">'+esc(pv.source)+'</div>':'');
+  }
+  h += '<div style="margin-top:6px"><b style="color:var(--txt)">Entrées</b> <span>(cliquez pour engager les binômes)</span></div><div class="ent">'+
+       INTER.entrees.map((x,i)=>'<button class="'+(i===INTER.active?'on':'')+'" data-entree="'+i+'">'+esc(x.nom)+'</button>').join('')+
+       '<button data-addent="1">+ Entrée</button></div>';
+  if(E) h += '<div class="ent" style="margin-top:4px"><span>Direction de '+esc(E.nom)+' : '+Math.round(E.cap)+'°</span><button data-rot="-15">⟲ 15°</button><button data-rot="15">⟳ 15°</button></div>';
+  $('fiche').innerHTML = h;
+  $('adresse').textContent = INTER.nom;
+}
+
+// ---- données publiques en direct (IGN Géoplateforme) ----
+async function localiser(q){
+  $('geoStat').textContent = 'Localisation…';
+  try{
+    const r = await fetch('https://data.geopf.fr/geocodage/search?q='+encodeURIComponent(q)+'&limit=1');
+    const j = await r.json(), f = j.features && j.features[0];
+    if(!f) throw new Error('adresse introuvable');
+    const estECE = /grenelle|sextius/i.test(q);
+    INTER.lon = f.geometry.coordinates[0]; INTER.lat = f.geometry.coordinates[1];
+    INTER.adresse = String(f.properties.label||q);
+    if(!estECE){ INTER.nom = INTER.adresse; INTER.fiche = []; INTER.demo = false;
+              INTER.entrees = [{nom:'Entrée (à placer)', de:0, dn:0, cap:0}]; INTER.active = 0; }
+    $('geoStat').textContent = 'Adresse localisée (Base Adresse Nationale)';
+  }catch(e){ $('geoStat').textContent = 'Géocodage indisponible – position enregistrée utilisée'; }
+  log('Lieu d’intervention : '+INTER.adresse, '#93C5FD');
+  INTER.bat = null; renderFiche();
+  if(carte){ carte.setView([INTER.lat, INTER.lon], 19); majEntrees(); }
+  chercherBatiment();
+}
+
+async function chercherBatiment(){
+  try{
+    const d = 0.0008, crs = 'urn:ogc:def:crs:EPSG::4326';
+    const url = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment'+
+                '&OUTPUTFORMAT=application/json&SRSNAME='+crs+'&COUNT=300&BBOX='+[INTER.lat-d, INTER.lon-d, INTER.lat+d, INTER.lon+d].join(',')+','+crs;
+    const j = await (await fetch(url)).json();
+    // en métropole la latitude est toujours > longitude : on remet chaque point en [lat, lon]
+    const fix = p => p[0] > p[1] ? [p[0], p[1]] : [p[1], p[0]];
+    const anneaux = g => g.type==='Polygon' ? [g.coordinates[0]] : g.type==='MultiPolygon' ? g.coordinates.map(pg=>pg[0]) : [];
+    const dedans = (pt, ring) => { let c=false; for(let i=0,k=ring.length-1;i<ring.length;k=i++){ const a=ring[i], b=ring[k];
+      if(((a[1]>pt[1])!==(b[1]>pt[1])) && (pt[0] < (b[0]-a[0])*(pt[1]-a[1])/(b[1]-a[1])+a[0])) c=!c; } return c; };
+    let best=null, bestD=1e9;
+    (j.features||[]).forEach(f=>{
+      anneaux(f.geometry||{}).forEach(r0=>{
+        const ring = r0.map(fix), pt=[INTER.lat, INTER.lon];
+        const cx = ring.reduce((s,p)=>s+p[0],0)/ring.length, cy = ring.reduce((s,p)=>s+p[1],0)/ring.length;
+        const dd = dedans(pt, ring) ? -1 : Math.hypot(cx-pt[0], cy-pt[1]);
+        if(dd < bestD){ bestD=dd; best={f, ring}; }
+      });
+    });
+    if(!best) throw new Error('aucun bâtiment');
+    const p = best.f.properties || {};
+    INTER.bat = {hauteur:p.hauteur, etages:p.nombre_d_etages, usage:[p.usage_1,p.usage_2].filter(Boolean).join(', '), murs:p.materiaux_des_murs, ring:best.ring};
+  }catch(e){ INTER.bat = false; }
+  renderFiche(); dessinerBat();
+}
+function dessinerBat(){
+  if(!carte || !INTER.bat) return;
+  couches.bat.clearLayers();
+  couches.bat.addLayer(L.polygon(INTER.bat.ring, {color:'#F59E0B', weight:2, fillOpacity:.08}).bindTooltip('Bâtiment (BD TOPO)'));
+}
+
+$('interForm').addEventListener('submit', e=>{ e.preventDefault(); const q=$('adrInput').value.trim(); if(q) localiser(q); });
+
+
+// ================== PLAN IMPORTÉ (photo du plan d'évacuation, par étage) ==================
+let plans = {}, dragPlan = null, ctlFloor = null;
+const planVec = d => ({type:'vec', d, k:1/(+d.pxParM||16), dx:0, dy:0, rot:0, op:1, vue: d.image ? 'photo' : 'schema'});   // avec photo : on n'affiche que la photo
+// point du plan (pixels du schéma) -> mètres sur le plan des trajets (x droite, y haut)
+function planXY(pl, px, py){
+  const o = pl.d.origine||[0,0], r = pl.rot*Math.PI/180, u = (px-o[0])*pl.k, v = (o[1]-py)*pl.k;
+  return {x: pl.dx + u*Math.cos(r) + v*Math.sin(r), y: pl.dy - u*Math.sin(r) + v*Math.cos(r)};
+}
+function planBox(pl){
+  if(pl.type!=='vec') return {x0:pl.x, x1:pl.x+pl.w, y0:pl.y-pl.w*pl.ratio, y1:pl.y};
+  const P = pl.d.contour.map(p=>planXY(pl,p[0],p[1]));
+  return {x0:Math.min(...P.map(p=>p.x)), x1:Math.max(...P.map(p=>p.x)), y0:Math.min(...P.map(p=>p.y)), y1:Math.max(...P.map(p=>p.y))};
+}
+const COUL = {salle:'#17212C', esc:'rgba(163,190,60,.5)', gt:'#4B5563', patio:'rgba(110,190,150,.35)', wc:'#1E2A3A', asc:'#273445', elec:'rgba(245,158,11,.28)', tech:'#1A2430'};
+function svgPlanVec(pl){
+  const d = pl.d, o = d.origine||[0,0], X = x=>(x-o[0]).toFixed(1), Y = y=>(y-o[1]).toFixed(1);
+  let g = '<g transform="translate('+pl.dx+' '+(-pl.dy)+') scale('+pl.k+') rotate('+pl.rot+')" opacity="'+pl.op+'" style="cursor:move">';
+  if(pl.vue==='photo' && d.image && d.imgBox){
+    const b = d.imgBox;
+    g += '<rect x="'+X(b[0])+'" y="'+Y(b[1])+'" width="'+(b[2]-b[0])+'" height="'+(b[3]-b[1])+'" fill="#fff"/>';
+    g += '<image href="'+d.image+'" x="'+X(b[0])+'" y="'+Y(b[1])+'" width="'+(b[2]-b[0])+'" height="'+(b[3]-b[1])+'" preserveAspectRatio="none"/>';
+    return g + '</g>';
+  }
+  g += '<polygon points="'+d.contour.map(p=>X(p[0])+','+Y(p[1])).join(' ')+'" fill="#121A23" stroke="#CBD5E1" stroke-width="4"/>';
+  (d.couloirs||[]).forEach(c=>{ g += '<rect x="'+X(c[0])+'" y="'+Y(c[1])+'" width="'+(c[2]-c[0])+'" height="'+(c[3]-c[1])+'" fill="rgba(190,215,140,.2)"/>'; });
+  (d.salles||[]).forEach(sl=>{ const r=sl[2], w=r[2]-r[0], h=r[3]-r[1];
+    g += '<rect x="'+X(r[0])+'" y="'+Y(r[1])+'" width="'+w+'" height="'+h+'" fill="'+(COUL[sl[1]]||COUL.salle)+'" stroke="#94A3B8" stroke-width="2"/>';
+    if(sl[1]==='esc') for(let yy=r[1]+10; yy<r[3]-4; yy+=12) g += '<line x1="'+X(r[0]+6)+'" y1="'+Y(yy)+'" x2="'+X(r[2]-6)+'" y2="'+Y(yy)+'" stroke="rgba(15,23,42,.5)" stroke-width="2"/>';
+    let fs = 20; const txt = String(sl[0]); while(fs>12 && txt.length*fs*0.56 > w-8) fs -= 2;
+    if(txt.length*fs*0.56 <= w-4 && h > fs+4) g += '<text x="'+X(r[0]+w/2)+'" y="'+Y(r[1]+h/2+fs*0.35)+'" font-size="'+fs+'" fill="#CBD5E1" text-anchor="middle">'+esc(txt)+'</text>';
+  });
+  (d.equip||[]).forEach(e=>{ const x=+X(e[1]), y=+Y(e[2]);
+    if(e[0]==='ext') g += '<rect x="'+(x-9)+'" y="'+(y-9)+'" width="18" height="18" rx="3" fill="#DC2626" stroke="#FEE2E2" stroke-width="2"/>';
+    else if(e[0]==='baie') g += '<circle cx="'+x+'" cy="'+y+'" r="10" fill="none" stroke="#F87171" stroke-width="4"/>';
+    else if(e[0]==='elec') g += '<path d="M'+x+' '+(y-12)+'L'+(x+11)+' '+(y+9)+'L'+(x-11)+' '+(y+9)+'Z" fill="#FACC15" stroke="#422006" stroke-width="2"/>';
+  });
+  (d.sorties||[]).forEach(e=>{ g += '<text x="'+X(e[1])+'" y="'+Y(e[2])+'" font-size="18" font-weight="700" fill="#4ADE80" text-anchor="middle">▼ '+esc(e[0])+'</text>'; });
+  return g + '</g>';
+}
+function sauverPlans(){}   // chaque intervention repart de zéro
+function majPlanCtl(){
+  const pl = plans[selFloor];
+  $('planCtl').innerHTML = pl ? '<button data-pl="moins">Plus petit</button><button data-pl="plus">Plus grand</button><button data-pl="r-">⟲ 15°</button><button data-pl="r+">⟳ 15°</button><button data-pl="rot">⟳ 90°</button><button data-pl="op">Transparence</button><button data-pl="del">Retirer</button>' : '';
+}
+$('planFile').addEventListener('change', e=>{
+  const f = e.target.files && e.target.files[0]; if(!f) return;
+  if(/\.json$/i.test(f.name) || f.type==='application/json'){
+    f.text().then(t=>{
+      const d = JSON.parse(t);
+      if(!Array.isArray(d.contour) || d.contour.length<3) throw new Error('contour manquant');
+      if(selFloor===null){ selFloor = Number.isFinite(+d.niveau) ? +d.niveau : 0; }
+      ajouterEtage(selFloor);
+      plans[selFloor] = planVec(d); sauverPlans(); majPlanCtl(); renderFiche(); lastSat=0;
+      log('Plan importé (schéma complet) : '+String(d.nom||f.name).slice(0,60)+' · '+floorName(selFloor), '#93C5FD'); render();
+    }).catch(err=>log('Fichier plan illisible : '+String(err.message||err).slice(0,60), '#FCA5A5'));
+    e.target.value=''; return;
+  }
+  const img = new Image();
+  img.onload = ()=>{ analyserPhotoPlan(img).catch(err=>{ log('Analyse impossible : '+String(err.message||err).slice(0,70), '#FCA5A5'); $('geoStat').textContent='—'; }).finally(()=>URL.revokeObjectURL(img.src)); };
+  img.src = URL.createObjectURL(f); e.target.value = '';
+});
+
+// ---------- analyse d'une photo de plan d'évacuation ----------
+let tessWorker = null;
+async function lireTexte(canvas){
+  if(!window.Tesseract) throw new Error('module de lecture non chargé (pas d’internet ?)');
+  if(!tessWorker){
+    tessWorker = await Tesseract.createWorker('fra', 1, {
+      workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+      corePath:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
+      langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/fra@1.0.0/4.0.0_best_int',
+      logger: m => { if(m.status==='recognizing text') $('geoStat').textContent = 'Lecture du plan… '+Math.round(m.progress*100)+' %'; }
+    });
+    await tessWorker.setParameters({tessedit_pageseg_mode:'11'});   // texte dispersé : adapté aux affiches et aux plans
+  }
+  return (await tessWorker.recognize(canvas)).data;
+}
+const NA = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
+function numMot(t){
+  t = NA(t).replace(/^[.,:;'"()\[\]]+|[.,:;'"()\[\]]+$/g,'');
+  const m = t.match(/^(\d{1,2})/); if(m) return +m[1];
+  if(/^[TLI|!]E?R$/.test(t)) return 1;            // « 1er » souvent lu « ter », « ler », « Ier »
+  if(/^AEME$/.test(t)) return 4; if(/^ZEME$/.test(t)) return 2;
+  return null;
+}
+// repère les étiquettes d'étage écrites sur la photo (« 1er Étage », « NIVEAU 1 », « Rez-de-Chaussée »…)
+function etiquettesEtages(mots){
+  const L = [];
+  mots.forEach(w=>{
+    const t = NA(w.t), b = w.b, cy = (b[1]+b[3])/2, h = Math.max(8, b[3]-b[1]);
+    const ligne = v => v!==w && Math.abs((v.b[1]+v.b[3])/2 - cy) < h;
+    const av = mots.filter(v=>ligne(v) && v.b[2] <= b[0]+5 && v.b[2] > b[0]-6*h).sort((p,q)=>q.b[2]-p.b[2])[0];
+    const ap = mots.filter(v=>ligne(v) && v.b[0] >= b[2]-5 && v.b[0] < b[2]+4*h).sort((p,q)=>p.b[0]-q.b[0])[0];
+    let n = null, nom = null; const box = b.slice();
+    if(t.includes('ETAGE') && w.c >= 50){ const k = av ? numMot(av.t) : null; if(k!==null){ n = k; box[0] = av.b[0]; } }
+    else if(t.startsWith('NIVEAU')){ const m = t.match(/NIVEAU(-?\d+)/); if(m) n = +m[1]; else if(ap){ const k = numMot(ap.t); n = k!==null ? k : (/^[IL|]$/.test(NA(ap.t)) ? 1 : null); } }
+    else if(t.includes('CHAUSSEE') || t==='RDC'){ n = 0; nom = 'Rez-de-chaussée'; }
+    else if(t.includes('REZ') && t.includes('JARDIN')){ n = -1; nom = 'Rez-de-jardin'; }
+    else if(t.includes('SOUS-SOL')){ const k = av ? numMot(av.t) : null; n = -(k||1); nom = ((k||1)===1 ? '1er' : k+'e')+' sous-sol'; if(k) box[0] = av.b[0]; }
+    if(n!==null && Math.abs(n) < 30) L.push({n, nom, box});
+  });
+  if(L.some(l=>l.nom==='Rez-de-jardin')) L.forEach(l=>{ if(l.n<0 && l.nom!=='Rez-de-jardin') l.n -= 1; });   // le rez-de-jardin passe avant les sous-sols
+  const vus = new Set(); return L.filter(l=>!vus.has(l.n) && vus.add(l.n));
+}
+// propose une découpe par étage : traits foncés du dessin, sans le texte lu, la légende et le cadre
+function decoupes(c, mots, L){
+  const W = c.width, H = c.height, D = Math.max(W,H), px = c.getContext('2d').getImageData(0,0,W,H).data, dark = new Uint8Array(W*H);
+  for(let i=0,k=0; i<W*H; i++, k+=4){ const r=px[k], g=px[k+1], b=px[k+2]; if(r*.3+g*.59+b*.11 < 110 && Math.max(r,g,b)-Math.min(r,g,b) < 55) dark[i] = 1; }
+  const efface = (x0,y0,x1,y1) => { x0=Math.max(0,x0|0); y0=Math.max(0,y0|0); x1=Math.min(W,x1|0); y1=Math.min(H,y1|0); for(let y=y0; y<y1; y++) if(x1>x0) dark.fill(0, y*W+x0, y*W+x1); };
+  mots.forEach(w=>{ if(w.c>=40 && w.t.replace(/[^A-Za-z0-9À-ÿ]/g,'').length>=2) efface(w.b[0]-3, w.b[1]-3, w.b[2]+3, w.b[3]+3); });
+  const VOC = /ITINERAIRE|ISSUE|ESPACE|DECLENCHEUR|EXTINCTEUR|PORTE|ASCENSEUR|DEFIBRILLATEUR|SYSTEME|ATTENTE|COUPE|SECOURS|ALARME|BAIE|LOCAL|SANITAIRES|SERVEUR|ELECTRIQUE|PORTATIF/;
+  mots.filter(w=>NA(w.t).includes('LEGENDE')).forEach(lg=>{
+    const h = lg.b[3]-lg.b[1]; let b = lg.b.slice();
+    mots.forEach(w=>{ if(VOC.test(NA(w.t)) && w.b[1] > lg.b[1]-h && w.b[1] < lg.b[3]+18*h && w.b[0] > lg.b[0]-12*h && w.b[0] < lg.b[2]+14*h)
+      b = [Math.min(b[0],w.b[0]), Math.min(b[1],w.b[1]), Math.max(b[2],w.b[2]), Math.max(b[3],w.b[3])]; });
+    const m = 1.2*h; efface(b[0]-4*m, b[1]-m, b[2]+m, b[3]+3*m);
+  });
+  const C = 4, gw = Math.floor(W/C), gh = Math.floor(H/C), cnt = new Uint16Array(gw*gh), occ = new Uint8Array(gw*gh);
+  for(let y=0; y<gh*C; y++){ const gy = (y/C|0)*gw; for(let x=0; x<gw*C; x++) if(dark[y*W+x]) cnt[gy+(x/C|0)]++; }
+  for(let y=0; y<gh; y++) for(let x=0; x<gw; x++) if(cnt[y*gw+x] >= 2)
+    for(let dy=-1; dy<=1; dy++) for(let dx=-1; dx<=1; dx++){ const X=x+dx, Y=y+dy; if(X>=0 && Y>=0 && X<gw && Y<gh) occ[Y*gw+X] = 1; }
+  const lab = new Int32Array(gw*gh), comps = [];
+  for(let i=0; i<gw*gh; i++){
+    if(!occ[i] || lab[i]) continue;
+    const id = comps.length+1, cp = {c:0, b:[1e9,1e9,-1,-1]}, pile = [i]; lab[i] = id;
+    while(pile.length){
+      const j = pile.pop(), x = j%gw, y = (j/gw)|0; cp.c += cnt[j];
+      if(x<cp.b[0]) cp.b[0]=x; if(y<cp.b[1]) cp.b[1]=y; if(x>cp.b[2]) cp.b[2]=x; if(y>cp.b[3]) cp.b[3]=y;
+      for(let dy=-1; dy<=1; dy++) for(let dx=-1; dx<=1; dx++){ const X=x+dx, Y=y+dy; if(X<0||Y<0||X>=gw||Y>=gh) continue; const k=Y*gw+X; if(occ[k] && !lab[k]){ lab[k]=id; pile.push(k); } }
+    }
+    cp.b = [cp.b[0]*C, cp.b[1]*C, (cp.b[2]+1)*C, (cp.b[3]+1)*C]; comps.push(cp);
+  }
+  let cs = comps.filter(c=>c.b[2]-c.b[0] <= .7*W && c.b[3]-c.b[1] <= .7*H && c.b[0] > C && c.b[1] > C && c.b[2] < W-C && c.b[3] < H-C);
+  const tot = cs.reduce((a,c)=>a+c.c, 0); cs = cs.filter(c=>c.c >= .002*tot);
+  const dist = (p,b) => Math.hypot(Math.max(b[0]-p[0],0,p[0]-b[2]), Math.max(b[1]-p[1],0,p[1]-b[3]));
+  const gap = (a,b) => Math.hypot(Math.max(b[0]-a[2],0,a[0]-b[2]), Math.max(b[1]-a[3],0,a[1]-b[3]));
+  const uni = (a,b) => [Math.min(a[0],b[0]), Math.min(a[1],b[1]), Math.max(a[2],b[2]), Math.max(a[3],b[3])];
+  const res = [];
+  if(L.length >= 2){   // feuille avec plusieurs étages (plan d'intervention) : chaque morceau va à l'étiquette la plus proche
+    cs.forEach(c=>{ let bj=-1, bd=1e9; L.forEach((l,j)=>{ const d = dist([(l.box[0]+l.box[2])/2, (l.box[1]+l.box[3])/2], c.b); if(d<bd){ bd=d; bj=j; } }); c.l = bd < .22*D ? bj : -1; });
+    L.forEach((l,j)=>{ let a = cs.filter(c=>c.l===j); if(!a.length) return; const mx = Math.max(...a.map(c=>c.c)); a = a.filter(c=>c.c >= .03*mx); res.push({n:l.n, nom:l.nom, b:a.map(c=>c.b).reduce(uni)}); });
+  } else if(cs.length){
+    const main = cs.reduce((a,c)=>c.c>a.c ? c : a); let b = main.b.slice();
+    if(main.c >= .4*tot){   // murs pleins : le plus gros ensemble est le plan
+      let encore = true; const pris = new Set([main]);
+      while(encore){ encore = false; cs.forEach(c=>{ if(!pris.has(c) && c.c >= .01*main.c && gap(b,c.b) < .015*D){ b = uni(b,c.b); pris.add(c); encore = true; } }); }
+    } else {   // murs en pointillés : on propose large autour de l'étiquette d'étage, à resserrer
+      const e = L[0], ctr = e ? [(e.box[0]+e.box[2])/2, (e.box[1]+e.box[3])/2] : [W/2, H/2];
+      const pres = cs.filter(c=>dist(ctr, c.b) < .35*D); b = (pres.length ? pres : cs).map(c=>c.b).reduce(uni);
+    }
+    res.push({n:L[0] ? L[0].n : null, nom:L[0] ? L[0].nom : null, b});
+  }
+  if(!res.length) res.push({n:L[0] ? L[0].n : null, nom:L[0] ? L[0].nom : null, b:[W*.1, H*.1, W*.9, H*.9]});
+  const mg = .02*D, cl = (v,m) => Math.min(m, Math.max(0, v));
+  return res.map(r=>({n:r.n, nom:r.nom, coins:[[r.b[0]-mg,r.b[1]-mg],[r.b[2]+mg,r.b[1]-mg],[r.b[2]+mg,r.b[3]+mg],[r.b[0]-mg,r.b[3]+mg]].map(p=>[cl(p[0],W), cl(p[1],H)])}));
+}
+async function analyserPhotoPlan(img){
+  $('geoStat').textContent = 'Analyse du plan…';
+  const sc = Math.min(1, 1600/Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  let mots = [];
+  try{ const data = await lireTexte(c); mots = (data.words||[]).map(w=>({t:w.text, c:w.confidence, b:[w.bbox.x0, w.bbox.y0, w.bbox.x1, w.bbox.y1]})); }
+  catch(err){ log('Lecture du texte impossible ('+String(err.message||err).slice(0,50)+') : choisissez l’étage à la main', '#FCD34D'); }
+  const L = etiquettesEtages(mots), props = decoupes(c, mots, L);
+  $('geoStat').textContent = L.length ? L.length+' étage(s) lu(s) sur la photo' : 'Étage non lu sur la photo';
+  log('Photo analysée : '+(L.length ? L.map(l=>nomEtage(l.n, l.nom)).join(', ') : 'aucun étage lu'), '#93C5FD');
+  ouvrirEditeur(c, props);
+}
+// ---------- fenêtre de validation / recadrage (4 coins = redressement de la photo) ----------
+let ED = null, edDrag = -1;
+function ouvrirEditeur(c, props){
+  const L = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+  ED = {c, props, i:0, mpp: 60/Math.max(...props.map(p=>L(p.coins[0], p.coins[1])))};   // même échelle pour tous les plans d'une même photo
+  const ec = $('edCan'); ec.width = c.width; ec.height = c.height; ec.getContext('2d').drawImage(c, 0, 0);
+  $('ed').hidden = false; edAfficher();
+}
+function edAfficher(){
+  const p = ED.props[ED.i], ns = new Set(FLOORS.map(f=>f.n));
+  for(let n=8; n>=-3; n--) ns.add(n); if(p.n!==null) ns.add(p.n);
+  $('edTitre').textContent = ED.props.length > 1 ? 'Plan '+(ED.i+1)+' sur '+ED.props.length : 'Plan importé';
+  $('edInfo').textContent = p.n!==null ? 'Étage lu sur la photo : '+nomEtage(p.n, p.nom) : 'Étage non lu : choisissez-le';
+  $('edEtage').innerHTML = (p.n===null ? '<option value="" selected>Choisir l’étage…</option>' : '') +
+    [...ns].sort((a,b)=>b-a).map(n=>'<option value="'+n+'"'+(n===p.n ? ' selected' : '')+'>'+esc(n===p.n ? nomEtage(n, p.nom) : floorName(n))+'</option>').join('');
+  $('edPasser').hidden = ED.props.length < 2;
+  edDessin();
+}
+function edDessin(){
+  const p = ED.props[ED.i], W = ED.c.width, H = ED.c.height, s = $('edSvg'), r = Math.max(W,H)*.013;
+  s.setAttribute('viewBox', '0 0 '+W+' '+H);
+  s.innerHTML = '<path d="M0 0H'+W+'V'+H+'H0Z M'+p.coins.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' L')+'Z" fill="rgba(0,0,0,.5)" fill-rule="evenodd"/>' +
+    '<polygon points="'+p.coins.map(q=>q.join(',')).join(' ')+'" fill="none" stroke="#F59E0B" stroke-width="'+(r/3)+'"/>' +
+    p.coins.map((q,k)=>'<circle data-coin="'+k+'" cx="'+q[0]+'" cy="'+q[1]+'" r="'+r+'" fill="#F59E0B" stroke="#fff" stroke-width="'+(r/4)+'" style="cursor:grab"/>').join('');
+}
+$('edSvg').addEventListener('pointerdown', e=>{ const t = e.target.closest('[data-coin]'); if(!t) return; edDrag = +t.dataset.coin; $('edSvg').setPointerCapture(e.pointerId); e.preventDefault(); });
+$('edSvg').addEventListener('pointermove', e=>{
+  if(edDrag < 0 || !ED) return;
+  const s = $('edSvg'), p = s.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(s.getScreenCTM().inverse());
+  ED.props[ED.i].coins[edDrag] = [Math.max(0, Math.min(ED.c.width, q.x)), Math.max(0, Math.min(ED.c.height, q.y))]; edDessin();
+});
+['pointerup','pointercancel'].forEach(ev=>$('edSvg').addEventListener(ev, ()=>{ edDrag = -1; }));
+$('edOk').onclick = ()=>{ const v = $('edEtage').value; if(v===''){ $('edInfo').textContent = 'Choisissez l’étage avant de valider'; return; } edValider(+v); edSuivant(); };
+$('edPasser').onclick = ()=>edSuivant();
+$('edFermer').onclick = ()=>{ $('ed').hidden = true; ED = null; $('geoStat').textContent = 'Import annulé'; };
+function edSuivant(){ if(!ED) return; ED.i++; if(ED.i >= ED.props.length){ $('ed').hidden = true; ED = null; render(); } else edAfficher(); }
+// homographie : point du plan redressé -> point de la photo
+function homographie(P, Q){
+  const A = [], B = [];
+  for(let i=0; i<4; i++){ const [x,y] = P[i], [u,v] = Q[i]; A.push([x,y,1,0,0,0,-u*x,-u*y]); B.push(u); A.push([0,0,0,x,y,1,-v*x,-v*y]); B.push(v); }
+  for(let c=0; c<8; c++){
+    let p = c; for(let r=c+1; r<8; r++) if(Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c],A[p]] = [A[p],A[c]]; [B[c],B[p]] = [B[p],B[c]];
+    for(let r=0; r<8; r++){ if(r===c || !A[c][c]) continue; const f = A[r][c]/A[c][c]; for(let k=c; k<8; k++) A[r][k] -= f*A[c][k]; B[r] -= f*B[c]; }
+  }
+  return B.map((b,i)=>A[i][i] ? b/A[i][i] : 0);
+}
+// le repère « Vous êtes ici » (rectangle ou rond bleu foncé) = point de départ des binômes
+function chercherVous(cv){
+  const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0,0,W,H).data, C = 4, gw = W/C|0, gh = H/C|0, g = new Uint16Array(gw*gh), vu = new Uint8Array(gw*gh);
+  for(let y=0; y<gh*C; y++) for(let x=0; x<gw*C; x++){ const k = (y*W+x)*4, r = d[k], gg = d[k+1], b = d[k+2]; if(b > r+25 && b > gg+15 && r*.3+gg*.59+b*.11 < 100) g[(y/C|0)*gw+(x/C|0)]++; }
+  let best = null;
+  for(let i=0; i<gw*gh; i++){
+    if(g[i] < 3 || vu[i]) continue;
+    let s = 0, sx = 0, sy = 0; const st = [i]; vu[i] = 1;
+    while(st.length){ const j = st.pop(), x = j%gw, y = j/gw|0; s += g[j]; sx += x*g[j]; sy += y*g[j];
+      for(let dy=-1; dy<=1; dy++) for(let dx=-1; dx<=1; dx++){ const X=x+dx, Y=y+dy; if(X<0||Y<0||X>=gw||Y>=gh) continue; const k=Y*gw+X; if(g[k] >= 3 && !vu[k]){ vu[k]=1; st.push(k); } } }
+    if(!best || s > best.s) best = {s, u:(sx/s+.5)/gw, v:(sy/s+.5)/gh};
+  }
+  return best && best.s >= 40 ? best : null;
+}
+function edValider(n){
+  const p = ED.props[ED.i], q = p.coins, c = ED.c, L = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+  let ow = (L(q[0],q[1]) + L(q[3],q[2]))/2, oh = (L(q[0],q[3]) + L(q[1],q[2]))/2;
+  const k = Math.min(1, 1400/Math.max(ow, oh)); ow = Math.max(20, Math.round(ow*k)); oh = Math.max(20, Math.round(oh*k));
+  const Hm = homographie([[0,0],[ow,0],[ow,oh],[0,oh]], q), SW = c.width, SH = c.height, S = c.getContext('2d').getImageData(0,0,SW,SH).data;
+  const out = document.createElement('canvas'); out.width = ow; out.height = oh;
+  const ctx = out.getContext('2d'), od = ctx.createImageData(ow, oh), O = od.data;
+  for(let y=0; y<oh; y++) for(let x=0; x<ow; x++){
+    const dd = Hm[6]*x + Hm[7]*y + 1, sx = (Hm[0]*x + Hm[1]*y + Hm[2])/dd, sy = (Hm[3]*x + Hm[4]*y + Hm[5])/dd;
+    const si = ((Math.min(SH-1, Math.max(0, sy|0)))*SW + Math.min(SW-1, Math.max(0, sx|0)))*4, oi = (y*ow+x)*4;
+    O[oi] = S[si]; O[oi+1] = S[si+1]; O[oi+2] = S[si+2]; O[oi+3] = 255;
+  }
+  ctx.putImageData(od, 0, 0);
+  const v = chercherVous(out), w = ED.props.length > 1 ? Math.max(15, ED.mpp*L(q[0],q[1])) : 60, ratio = oh/ow, u = v ? v.u : .5, vv = v ? v.v : .5;
+  ajouterEtage(n, p.n===n ? p.nom : null);
+  plans[n] = {src:out.toDataURL('image/jpeg', .85), w, ratio, x:-u*w, y:vv*w*ratio, rot:0, op:1};
+  selFloor = n; majPlanCtl(); renderFiche(); lastSat = 0;
+  log('Plan ajouté : '+floorName(n)+(v ? ' · départ sur « Vous êtes ici »' : ' · départ au centre (glissez le plan pour le caler)'), '#93C5FD');
+  render();
+}
+function reglerPlan(a){
+  const pl = plans[selFloor]; if(!pl) return;
+  if(pl.type==='vec'){ if(a==='plus' || a==='moins') pl.k *= a==='plus' ? 1.1 : 1/1.1; }
+  else if(a==='plus' || a==='moins'){ const cx = pl.x+pl.w/2, cy = pl.y-pl.w*pl.ratio/2; pl.w *= a==='plus' ? 1.1 : 1/1.1; pl.x = cx-pl.w/2; pl.y = cy+pl.w*pl.ratio/2; }
+  if(a==='rot') pl.rot = (pl.rot+90)%360;
+  if(a==='vue') pl.vue = pl.vue==='photo' ? 'schema' : 'photo';
+  if(a==='r+') pl.rot = (pl.rot+15)%360;
+  if(a==='r-') pl.rot = (pl.rot+345)%360;
+  if(a==='op') pl.op = pl.op>.8 ? .3 : +(pl.op+.25).toFixed(2);
+  if(a==='del'){ delete plans[selFloor]; log('Plan retiré : '+floorName(selFloor), '#B4C0CC'); }
+  sauverPlans(); majPlanCtl(); renderFiche(); lastSat=0; render();
+}
+// déplacer le plan à la souris / au doigt
+const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+$('map').addEventListener('pointerdown', e=>{
+  const pl = plans[selFloor]; if(!pl || e.target.closest('[data-team]')) return;
+  const svg = $('map'), p = svgPt(svg, e);
+  const b = planBox(pl); if(p.x < b.x0 || p.x > b.x1 || -p.y > b.y1 || -p.y < b.y0) return;   // clic en dehors du plan
+  dragPlan = {sx:p.x, sy:p.y, x0: pl.type==='vec'?pl.dx:pl.x, y0: pl.type==='vec'?pl.dy:pl.y}; svg.setPointerCapture(e.pointerId); e.preventDefault();
+});
+$('map').addEventListener('pointermove', e=>{
+  if(!dragPlan) return;
+  const p = svgPt($('map'), e), pl = plans[selFloor]; if(!pl) return;
+  const nx = dragPlan.x0 + (p.x-dragPlan.sx), ny = dragPlan.y0 - (p.y-dragPlan.sy);
+  if(pl.type==='vec'){ pl.dx=nx; pl.dy=ny; } else { pl.x=nx; pl.y=ny; }
+  drawMap(Object.values(teams));
+});
+['pointerup','pointercancel'].forEach(ev=>$('map').addEventListener(ev, ()=>{ if(dragPlan){ dragPlan=null; sauverPlans(); render(); } }));
+
+// ================== SIMULATION ==================
+// Trajets en mètres (x vers la droite, y vers le haut), par étage
+const SCEN = [
+  {id:'B1', role:'Attaque',      bat:82, loopTo:2, victimeA:40,
+   route:[[0,0,0],[0,0,1],[0,6,1],[14,6,1],[14,14,1],[24,14,1],[24,6,1],[30,6,1],[24,6,1],[24,14,1],[14,14,1],[14,6,1],[0,6,1]]},
+  {id:'B2', role:'Recherche',    bat:67, loopTo:2, stopA:22, repartA:95,
+   route:[[0,0,0],[0,0,1],[6,0,1],[6,-6,1],[20,-6,1],[20,-2,1],[20,-6,1],[6,-6,1],[6,0,1]]},
+  {id:'B3', role:'Recherche',    bat:54, loopTo:3, detresseA:70,
+   route:[[0,0,0],[0,0,1],[0,0,2],[0,8,2],[10,8,2],[10,16,2],[18,16,2],[10,16,2],[10,8,2],[0,8,2]]},
+  {id:'B4', role:'Alimentation', bat:91, loopTo:1,
+   route:[[0,0,0],[8,0,0],[8,4,0],[2,4,0],[2,0,0],[8,0,0]]}
+];
+let sim = [];
+function simReset(){
+  teams={}; victims=[]; acked={}; $('log').innerHTML=''; t0=Date.now(); lastMsg=0;
+  sim = SCEN.map((s,i)=>({...s, seg:0, u:0, x:s.route[0][0], y:s.route[0][1], etage:s.route[0][2], pas:0, etat:'NORMAL', still:0, start:i*3, done:false}));
+  log('Début de l’intervention (simulation)', '#B4C0CC');
+}
+function simStep(dt){
+  const T=(Date.now()-t0)/1000;
+  sim.forEach(s=>{
+    if(T<s.start) return;
+    let moving = true;
+    if(s.stopA && T>s.stopA && !(s.repartA && T>s.repartA)) moving=false;
+    if(s.detresseA && T>s.detresseA) moving=false;
+    if(s.seg>=s.route.length-1){ s.seg=s.loopTo; s.u=0; }
+    if(moving){
+      const a=s.route[s.seg], b=s.route[s.seg+1];
+      const L = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      if(L<0.01){ s.seg++; s.etage=b[2]; }   // escalier : changement d'étage
+      else{
+        s.u += 1.2*dt/L; if(s.u>=1){ s.u=0; s.seg++; }
+        const p = s.u, a2=s.route[s.seg], b2=s.route[Math.min(s.seg+1,s.route.length-1)];
+        s.x=a2[0]+(b2[0]-a2[0])*p; s.y=a2[1]+(b2[1]-a2[1])*p; s.etage=a2[2];
+        s.pas += 1.2*dt/1.3;
+      }
+      s.still=0;
+      if(s.etat==='PREALARME' || (s.etat==='ALARME' && s.repartA && T>s.repartA)) s.etat='NORMAL';
+    } else {
+      s.still += dt;
+      if(s.detresseA && T>s.detresseA) s.etat='DETRESSE';
+      else if(s.still>30) s.etat='ALARME';
+      else if(s.still>20) s.etat='PREALARME';
+    }
+    if(s.victimeA && !s.vicDone && T>s.victimeA){ s.vicDone=true; onMessage({id:s.id,type:'VICTIME',x:s.y+1,y:s.x+1.5,etage:s.etage}); }
+  });
+}
+function simSend(){   // un message LoRa toutes les 2 s par balise
+  const T=(Date.now()-t0)/1000;
+  sim.forEach(s=>{ if(T<s.start) return;
+    onMessage({id:s.id, role:s.role, x:+s.y.toFixed(2), y:+s.x.toFixed(2), etage:s.etage, etat:s.etat, bat:Math.max(5,Math.round(s.bat-T/60)), rssi:-45-Math.round(Math.hypot(s.x,s.y)*0.9+Math.abs(s.etage)*6+Math.random()*4), pas:Math.round(s.pas)});
+  });
+}
+simReset();
+$('hAppel').textContent = hhmm().slice(0,5);
+renderFiche(); localiser(INTER.adresse); majPlanCtl();
+setTimeout(()=>setView('both'), 300);
+new ResizeObserver(()=>{ if(carte) carte.invalidateSize(); }).observe($('sat'));
+let lastSend=0, lastT=Date.now();
+setInterval(()=>{
+  const now=Date.now(), dt=(now-lastT)/1000; lastT=now;
+  if(simOn && !serialOn){
+    simStep(dt);
+    if(now-lastSend>2000){ lastSend=now; simSend(); }
+    if((now-t0)/1000>150) simReset();   // la démo recommence toute seule
+  }
+  render();
+}, 250);
+$('btnSim').onclick = ()=>{ simOn=!simOn; $('btnSim').textContent='Simulation : '+(simOn?'ON':'OFF'); $('btnSim').classList.toggle('on',simOn); if(simOn) simReset(); };
+
+// ================== PASSERELLE (Web Serial) ==================
+function setConn(state, sub){
+  $('connDot').style.background = state==='ok' ? '#2DD4BF' : state==='err' ? '#F87171' : '#64748B';
+  $('connTxt').textContent = state==='ok' ? 'Passerelle LoRa connectée' : state==='err' ? 'Passerelle non connectée' : 'Mode simulation';
+  $('connSub').textContent = sub;
+}
+$('btnSerial').onclick = async ()=>{
+  if(!('serial' in navigator)){ setConn('err','Ouvrir la page dans Chrome ou Edge (ordinateur)'); alertBox(); return; }
+  try{
+    const port = await navigator.serial.requestPort();
+    await port.open({baudRate:115200});
+    serialOn = true; simOn=false; $('btnSim').textContent='Simulation : OFF'; $('btnSim').classList.remove('on');
+    teams={}; victims=[]; acked={}; t0=Date.now(); $('log').innerHTML=''; log('Début de l’intervention', '#B4C0CC');
+    setConn('ok','115200 bauds · 869,525 MHz'); log('Passerelle connectée – données réelles', '#99F6E4');
+    const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+    let buf='';
+    while(true){
+      const {value, done} = await reader.read(); if(done) break;
+      buf += value; let i;
+      while((i=buf.indexOf('\n'))>=0){
+        const line = buf.slice(0,i).trim(); buf = buf.slice(i+1);
+        if(line.startsWith('{')){ try{ onMessage(JSON.parse(line)); }catch(e){} }
+      }
+    }
+  }catch(e){ serialOn=false; setConn('err', e && e.message ? e.message.slice(0,60) : 'Connexion annulée'); }
+};
+function alertBox(){ log('La connexion USB demande Chrome ou Edge sur ordinateur, page ouverte directement (pas dans un aperçu).', '#FCD34D'); }
+render();
+</script>
+</body>
+</html>
