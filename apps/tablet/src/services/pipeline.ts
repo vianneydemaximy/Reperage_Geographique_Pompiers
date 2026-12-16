@@ -27,14 +27,23 @@ import {
   type PlanEngine,
 } from "@reperage/plan-engine/browser";
 import {
+  createAutoElement,
   newId,
   type Level,
+  type PlanElement,
   type Matrix3,
   type Point,
   type SourceImage,
 } from "@reperage/plan-schema";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { DETECTED_KINDS, mergeDetections } from "../domain/editing";
+import {
+  applyHomography,
+  cutWallsAtDoors,
+  doorGap,
+  mergeDoors,
+  type ReadGeometry,
+} from "../domain/planReading";
 import { reframeLevel, type Reframed } from "../domain/reframe";
 import { putImage } from "./db";
 
@@ -182,6 +191,7 @@ export async function processLevel(
   options: PreprocessOptions = DEFAULT_PREPROCESS,
   onStage?: (stage: string) => void,
   drawing?: Quad,
+  read?: ReadGeometry,
 ): Promise<ProcessResult> {
   const eng = getEngine();
   const timings: StepTiming[] = [];
@@ -254,7 +264,9 @@ export async function processLevel(
   };
   const { level: base, move } = reframeLevel(level, sourceInfo);
   const mpp = base.scale.metersPerPixel;
-  const detected = pixelsToMeters(translateElements(analysis.elements, pre.offset), mpp);
+  let elements = translateElements(analysis.elements, pre.offset);
+  if (read?.walls.length) elements = withRead(elements, read, rect.homography);
+  const detected = pixelsToMeters(elements, mpp);
   // Les détections « auto » précédentes de ces types sont remplacées (portes comprises :
   // sinon chaque nouvelle analyse les dupliquerait) ; les éléments confirmés ou manuels restent.
   const merged = mergeDetections(base, detected, DETECTED_KINDS);
@@ -262,6 +274,45 @@ export async function processLevel(
   const z = analysis.zone;
   const zone: ProcessResult["zone"] = z && [z[0] + dx, z[1] + dy, z[2], z[3]];
   return { level: merged, rectified, preprocessed, move, zone, timings };
+}
+
+/**
+ * Remplace les murs détectés par ceux lus par l'IA (ADR 0029), ramenés dans l'image
+ * redressée (px), et les ouvre aux portes détectées localement.
+ */
+function withRead(elements: PlanElement[], read: ReadGeometry, h: Matrix3): PlanElement[] {
+  const local = elements.filter((e) => e.kind === "wall");
+  const thicknesses = local.map((w) => w.thickness).sort((a, b) => a - b);
+  const thin = thicknesses[Math.floor(thicknesses.length / 2)] ?? 4;
+  const localDoors = elements.flatMap((e) =>
+    e.kind === "door" ? [{ position: e.position, width: e.width, angle: e.angle }] : [],
+  );
+  const readDoors = read.doors.map((d) =>
+    doorGap({ a: applyHomography(h, d.a), b: applyHomography(h, d.b) }),
+  );
+  const doors = mergeDoors(readDoors, localDoors);
+  const doorElements = readDoors.map((d) =>
+    createAutoElement({ kind: "door", ...d, swing: "unknown" }, 0.8),
+  );
+  const projected = read.walls.map((w) => ({
+    ...w,
+    a: applyHomography(h, w.a),
+    b: applyHomography(h, w.b),
+  }));
+  const walls = cutWallsAtDoors(projected, doors, Math.max(6, thin * 2)).map((w) =>
+    createAutoElement(
+      { kind: "wall", points: [w.a, w.b], thickness: w.exterior ? thin * 2 : thin },
+      0.8,
+    ),
+  );
+  // Portes locales gardées seulement si elles ne doublent pas une porte lue.
+  const keptLocal = elements.filter(
+    (e) =>
+      e.kind !== "wall" &&
+      (e.kind !== "door" ||
+        doors.some((d) => d.position[0] === e.position[0] && d.position[1] === e.position[1])),
+  );
+  return [...keptLocal, ...doorElements, ...walls];
 }
 
 /** Aperçu des prétraitements (avant/après) sans analyse. */

@@ -220,6 +220,8 @@ function PromptDialog({
           autoFocus
           value={value}
           inputMode={dialog.inputMode}
+          type={dialog.secret ? "password" : "text"}
+          autoComplete="off"
           onChange={(e) => setValue(e.target.value)}
         />
       </label>
